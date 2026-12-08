@@ -5,8 +5,9 @@ import type {
   PuzzlePiece,
   SnapResult,
 } from '../types/puzzle';
+import { generateEdgeMatrix } from './jigsawPath';
 
-/** Snap toleransı: hedef hücre boyutunun %25'i. */
+/** Snap toleransı: hedef temel ızgara hücre boyutunun %25'i. */
 export const SNAP_TOLERANCE_RATIO = 0.25;
 
 /** Tahta yakınlaştırma (Pinch-to-Zoom) sınırları. */
@@ -14,9 +15,14 @@ export const MIN_BOARD_SCALE = 1;
 export const MAX_BOARD_SCALE = 3.5;
 
 /**
- * Seçilen NxN ızgara için tüm yapboz parçalarını deterministik sırayla üretir.
+ * Seçilen NxN ızgara için birbirine geçmeli (interlocking) kenar matrisine sahip
+ * tüm yapboz parçalarını üretir.
  */
-export function createPuzzlePieces(gridSize: GridSize): PuzzlePiece[] {
+export function createPuzzlePieces(
+  gridSize: GridSize,
+  rng: () => number = Math.random
+): PuzzlePiece[] {
+  const edgeMatrix = generateEdgeMatrix(gridSize, rng);
   const total = gridSize * gridSize;
   const pieces: PuzzlePiece[] = new Array(total);
 
@@ -28,6 +34,7 @@ export function createPuzzlePieces(gridSize: GridSize): PuzzlePiece[] {
       index,
       row,
       col,
+      edges: edgeMatrix[row][col],
     };
   }
 
@@ -104,23 +111,25 @@ export function screenToBoardLocal(
 }
 
 /**
- * Bırakılan parçanın doğru hedef hücresine %25 tolerans mesafesi içinde olup olmadığını hesaplar.
+ * Bırakılan parçanın (çıkıntılara göre değil, temel ızgara hücresinin merkezine göre)
+ * doğru hedef hücresine %25 tolerans mesafesi içinde olup olmadığını hesaplar.
  */
 export function evaluateSnap(
   piece: Pick<PuzzlePiece, 'row' | 'col'>,
-  dropScreenX: number,
-  dropScreenY: number,
+  dropBaseCenterX: number,
+  dropBaseCenterY: number,
   boardMetrics: BoardMetrics,
   transform: BoardTransform,
   toleranceRatio: number = SNAP_TOLERANCE_RATIO
 ): SnapResult {
   const { localX, localY } = screenToBoardLocal(
-    dropScreenX,
-    dropScreenY,
+    dropBaseCenterX,
+    dropBaseCenterY,
     boardMetrics,
     transform
   );
 
+  // Hedef merkez: parçanın kulakçık çıkıntılarından bağımsız temel ızgara hücresi merkezi
   const targetX = (piece.col + 0.5) * boardMetrics.tileSize;
   const targetY = (piece.row + 0.5) * boardMetrics.tileSize;
 

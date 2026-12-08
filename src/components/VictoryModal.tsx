@@ -1,9 +1,10 @@
 import { Ionicons } from '@expo/vector-icons';
+import { Canvas } from '@shopify/react-native-skia';
 import React from 'react';
 import { Image, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import type { GridSize, PuzzleSource } from '../types/puzzle';
 import { formatDuration } from '../utils/puzzleLogic';
-import { PuzzleTileContent } from './PuzzleTileContent';
+import { SkiaProceduralArtwork } from './SkiaJigsawArtwork';
 
 interface VictoryModalProps {
   visible: boolean;
@@ -27,8 +28,6 @@ export const VictoryModal: React.FC<VictoryModalProps> = ({
   onBackHome,
 }) => {
   const pieceCount = gridSize * gridSize;
-  const miniPreviewGrid: GridSize = gridSize === 10 ? 5 : gridSize;
-  const miniTileSize = MINI_PREVIEW_SIZE / miniPreviewGrid;
 
   return (
     <Modal
@@ -56,24 +55,11 @@ export const VictoryModal: React.FC<VictoryModalProps> = ({
                 style={{ width: MINI_PREVIEW_SIZE, height: MINI_PREVIEW_SIZE }}
               />
             ) : (
-              <View style={styles.proceduralMiniGrid}>
-                {Array.from({ length: miniPreviewGrid * miniPreviewGrid }).map(
-                  (_, index) => {
-                    const row = Math.floor(index / miniPreviewGrid);
-                    const col = index % miniPreviewGrid;
-                    return (
-                      <PuzzleTileContent
-                        key={`${row}-${col}`}
-                        source={source}
-                        row={row}
-                        col={col}
-                        gridSize={miniPreviewGrid}
-                        tileSize={miniTileSize}
-                      />
-                    );
-                  }
-                )}
-              </View>
+              <Canvas
+                style={{ width: MINI_PREVIEW_SIZE, height: MINI_PREVIEW_SIZE }}
+              >
+                <SkiaProceduralArtwork x={0} y={0} size={MINI_PREVIEW_SIZE} />
+              </Canvas>
             )}
           </View>
 
@@ -175,12 +161,6 @@ const styles = StyleSheet.create({
     borderWidth: 2,
     borderColor: '#38BDF8',
     marginBottom: 18,
-  },
-  proceduralMiniGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    width: MINI_PREVIEW_SIZE,
-    height: MINI_PREVIEW_SIZE,
   },
   statsRow: {
     flexDirection: 'row',

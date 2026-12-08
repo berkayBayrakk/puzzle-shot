@@ -1,3 +1,4 @@
+import type { SkImage } from '@shopify/react-native-skia';
 import React, { useCallback } from 'react';
 import { StyleSheet, Text, View, type ListRenderItem } from 'react-native';
 import {
@@ -8,18 +9,23 @@ import {
 import type { SharedValue } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 import type { GridSize, PuzzlePiece, PuzzleSource } from '../types/puzzle';
-import { PuzzleTileContent } from './PuzzleTileContent';
+import { getPaddedPieceCanvasMetrics } from '../utils/jigsawPath';
+import { JigsawPieceView } from './JigsawPieceView';
 
-export const TRAY_TILE_SIZE = 66;
-const TRAY_ITEM_GAP = 10;
-const TRAY_ITEM_STRIDE = TRAY_TILE_SIZE + TRAY_ITEM_GAP;
+/** Havuzdaki her yapboz parçasının temel ızgara boyutu (+%25 çıkıntı payı eklenir). */
+export const TRAY_BASE_TILE_SIZE = 54;
+const TRAY_METRICS = getPaddedPieceCanvasMetrics(TRAY_BASE_TILE_SIZE);
+export const TRAY_CANVAS_SIZE = TRAY_METRICS.canvasSize; // 81pt
+const TRAY_ITEM_GAP = 6;
+const TRAY_ITEM_STRIDE = TRAY_CANVAS_SIZE + TRAY_ITEM_GAP;
 
 /** Sürüklenen parçanın parmak altında gizlenmemesi için dikey kaldırma ofseti. */
-export const DRAG_FINGER_OFFSET_Y = 34;
+export const DRAG_FINGER_OFFSET_Y = 36;
 
 interface PieceTrayProps {
   pieces: readonly PuzzlePiece[];
   source: PuzzleSource;
+  skImage: SkImage | null;
   gridSize: GridSize;
   draggingPieceId: string | null;
   dragX: SharedValue<number>;
@@ -37,6 +43,7 @@ interface PieceTrayProps {
 interface TrayPieceItemProps {
   piece: PuzzlePiece;
   source: PuzzleSource;
+  skImage: SkImage | null;
   gridSize: GridSize;
   isHidden: boolean;
   dragX: SharedValue<number>;
@@ -55,6 +62,7 @@ const TrayPieceItem = React.memo<TrayPieceItemProps>(
   ({
     piece,
     source,
+    skImage,
     gridSize,
     isHidden,
     dragX,
@@ -94,16 +102,14 @@ const TrayPieceItem = React.memo<TrayPieceItemProps>(
     return (
       <GestureDetector gesture={panGesture}>
         <View style={[styles.pieceSlot, isHidden && styles.pieceSlotHidden]}>
-          <View style={styles.pieceCard}>
-            <PuzzleTileContent
-              source={source}
-              row={piece.row}
-              col={piece.col}
-              gridSize={gridSize}
-              tileSize={TRAY_TILE_SIZE}
-              showBorder
-            />
-          </View>
+          <JigsawPieceView
+            piece={piece}
+            source={source}
+            skImage={skImage}
+            gridSize={gridSize}
+            baseTileSize={TRAY_BASE_TILE_SIZE}
+            elevated
+          />
         </View>
       </GestureDetector>
     );
@@ -113,6 +119,7 @@ const TrayPieceItem = React.memo<TrayPieceItemProps>(
 const PieceTrayComponent: React.FC<PieceTrayProps> = ({
   pieces,
   source,
+  skImage,
   gridSize,
   draggingPieceId,
   dragX,
@@ -126,6 +133,7 @@ const PieceTrayComponent: React.FC<PieceTrayProps> = ({
       <TrayPieceItem
         piece={item}
         source={source}
+        skImage={skImage}
         gridSize={gridSize}
         isHidden={item.id === draggingPieceId}
         dragX={dragX}
@@ -137,6 +145,7 @@ const PieceTrayComponent: React.FC<PieceTrayProps> = ({
     ),
     [
       source,
+      skImage,
       gridSize,
       draggingPieceId,
       dragX,
@@ -182,10 +191,9 @@ const PieceTrayComponent: React.FC<PieceTrayProps> = ({
           getItemLayout={getItemLayout}
           showsHorizontalScrollIndicator={false}
           contentContainerStyle={styles.listContent}
-          initialNumToRender={10}
-          maxToRenderPerBatch={12}
-          windowSize={5}
-          removeClippedSubviews
+          initialNumToRender={7}
+          maxToRenderPerBatch={5}
+          windowSize={3}
         />
       )}
     </View>
@@ -200,14 +208,14 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     borderTopColor: '#334155',
     paddingTop: 10,
-    paddingBottom: 14,
+    paddingBottom: 12,
   },
   headerRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
     paddingHorizontal: 16,
-    marginBottom: 10,
+    marginBottom: 6,
   },
   headerTitle: {
     color: '#F1F5F9',
@@ -220,33 +228,20 @@ const styles = StyleSheet.create({
     fontWeight: '500',
   },
   listContent: {
-    paddingHorizontal: 14,
+    paddingHorizontal: 10,
     alignItems: 'center',
   },
   pieceSlot: {
     width: TRAY_ITEM_STRIDE,
+    height: TRAY_CANVAS_SIZE,
     alignItems: 'center',
     justifyContent: 'center',
   },
   pieceSlotHidden: {
-    opacity: 0.22,
-  },
-  pieceCard: {
-    width: TRAY_TILE_SIZE,
-    height: TRAY_TILE_SIZE,
-    borderRadius: 8,
-    overflow: 'hidden',
-    backgroundColor: '#0F172A',
-    borderWidth: 1.5,
-    borderColor: '#475569',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.25,
-    shadowRadius: 4,
-    elevation: 4,
+    opacity: 0.2,
   },
   emptyBox: {
-    height: TRAY_TILE_SIZE,
+    height: TRAY_CANVAS_SIZE,
     alignItems: 'center',
     justifyContent: 'center',
   },

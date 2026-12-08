@@ -1,5 +1,20 @@
 export type GridSize = 3 | 5 | 10;
 
+/**
+ * Klasik yapboz kenar tipi:
+ *  0  = Flat (Düz dış çerçeve kenarı)
+ * +1  = Tab (Dışa doğru yuvarlak başlı çıkıntı)
+ * -1  = Blank (İçe doğru oyulmuş yuva)
+ */
+export type EdgeType = -1 | 0 | 1;
+
+export interface PieceEdges {
+  readonly top: EdgeType;
+  readonly right: EdgeType;
+  readonly bottom: EdgeType;
+  readonly left: EdgeType;
+}
+
 export interface DifficultyOption {
   size: GridSize;
   label: string;
@@ -41,6 +56,7 @@ export interface PuzzlePiece {
   readonly index: number;
   readonly row: number;
   readonly col: number;
+  readonly edges: PieceEdges;
 }
 
 export interface BoardMetrics {

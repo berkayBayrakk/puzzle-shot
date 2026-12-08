@@ -61,21 +61,22 @@ Ekran dikeyde 3 net bölgeye ayrılır:
 
 ---
 
-## 3. Görsel Üretimi ve Parça Bölme Sistemi
+## 3. Klasik Yapboz (Jigsaw) Kenar Matrisi ve Skia Çizim Sistemi
 
-### 3.1. Fotoğraf Modu (Galeri / Kamera)
-1. Seçilen fotoğraf, `expo-image-manipulator` ile garanti **1:1 merkez kırpma** ve en fazla `1024×1024 px` boyutlandırma işleminden geçirilir.
-   - *Neden?* 12MP–48MP telefon fotoğrafları doğrudan 100 bileşende render edildiğinde GPU bellek taşmasına (OOM) yol açabilir. `1024×1024` hem Retina ekranlarda keskin görünür hem de bellek dostudur.
-2. Parça bölme için 100 ayrı dosya kesmek yerine **tek görüntü + CSS/Layout kırpma penceresi** yöntemi kullanılır:
-   - Her parça, `width: tileSize, height: tileSize, overflow: 'hidden'` olan bir kapsayıcı içinde tam `boardSize × boardSize` boyutundaki aynı görseli `left: -col * tileSize, top: -row * tileSize` ofsetiyle gösterir.
-   - *Avantaj:* Disk I/O yok, sıfır gecikmeli başlangıç, tek önbelleklenmiş görsel kaynağı.
+### 3.1. Kenar Tipleri (Edge Matrix)
+Her parçanın 4 kenarı (`top`, `right`, `bottom`, `left`) için 3 durum tanımlıdır:
+- **`0` (Flat / Düz):** Yalnızca tahtanın en dış çerçevesine denk gelen kenarlar düz çizgi olur.
+- **`+1` (Tab / Dışa Çıkıntı):** Kenar ortasında dışarı doğru yuvarlak başlı bir kulakçık bulunur (%22 yükseklik).
+- **`-1` (Blank / İçe Girinti):** Kenar ortasında içeri doğru oyulmuş bir yuva bulunur.
+- **Tamamlayıcılık Kuralı:** Yatay komşular `(r, c).right === -(r, c+1).left` ve dikey komşular `(r, c).bottom === -(r+1, c).top` koşulunu her zaman sağlar.
 
-### 3.2. Hızlı Test Modu (Assetsiz Prosedürel Görsel)
-Her `(row, col)` hücresi için deterministik matematiksel bir tasarım üretilir:
-- **2D Renk Geçişi (Bilinear Gradient):**
-  - Yatay eksende (`col / (N - 1)`) renk tonu (Hue `0° → 300°`), dikey eksende (`row / (N - 1)`) parlaklık/doygunluk geçişi ile her parça hem görsel olarak ayırt edilebilir hem de bütünsel bir gökkuşağı matrisi oluşturur.
-- **Geometrik Motifler:** Izgara boyunca devam eden dekoratif iç içe çember/çapraz şerit hissi veren köşe işaretleri.
-- **Numara Etiketi:** Parça üzerinde `1` ile `N²` arasında okunaklı numara (kolay test ve görsel doğrulama için; 10×10 modda dinamik küçük font).
+### 3.2. Assetsiz Dinamik Skia Path & Maskeleme
+- Harici PNG maske kullanılmaz; her parça için `u = 0.5` eksenine göre **tam simetrik 4 segmentli Kübik Bezier eğrileri** (`Skia.PathBuilder` → `cubicTo`) ile dinamik native `SkPath` üretilir.
+- **Fotoğraf Modu:** Seçilen fotoğraf `expo-image-manipulator` ile 1:1 merkez kırpma ve maks. `1024×1024 px` boyutlandırma sonrası `useImage` ile GPU'ya tek seferde yüklenir; her parça kendi `SkPath` maskesiyle kırpılır (`<Group clip={path}>`).
+- **Hızlı Test Modu:** Harici asset olmadan tüm ızgara boyunca kesintisiz akan 2D renk geçişli ve geometrik halkalı Skia çizimi aynı `SkPath` ile kırpılır; temel hücre merkezinde okunaklı numara etiketi (`1..N²`) gösterilir.
+- **Derinlik ve Kontur:** Her parça içine ince iç gölge (`<Shadow inner shadowOnly />`) ve kenar hattına net kontur (`stroke`) eklenir.
+- **Çıkıntı Payı & Snap Merkezi:** Çıkıntılar (+%22) nedeniyle bağımsız parça tuvali her yönden simetrik +%25 dolguyla (`tileSize × 1.5`) çizilir; böylece temel ızgara hücresinin merkezi daima tuvalin tam ortasındadır ve Snap hesaplaması çıkıntılardan tamamen bağımsız olarak temel hücre merkezine göre yapılır.
+- **10×10 Performans:** Tüm oyun tahtası tek bir Skia `<Canvas>` içinde çizilir; tüm iç yapboz kılavuz hatları tek bir birleşik `SkPath` ile tek draw call'da işlenir.
 
 ---
 

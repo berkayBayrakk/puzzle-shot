@@ -1,4 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
+import { useImage } from '@shopify/react-native-skia';
 import * as Haptics from 'expo-haptics';
 import { router } from 'expo-router';
 import React, {
@@ -44,17 +45,24 @@ export default function GameScreen() {
 
   const totalPieces = session.gridSize * session.gridSize;
 
+  // Fotoğrafı GPU'ya tek seferde yükle ve Board + Tray + DragOverlay arasında paylaş
+  const imageUri = session.source.kind === 'image' ? session.source.uri : null;
+  const skImage = useImage(imageUri);
+
   // Responsive 1:1 tahta boyutu (tüm telefon ve tablet ekranlarında taşma olmadan)
   const boardSize = useMemo(() => {
     const maxByWidth = width - 32;
-    const maxByHeight = height - insets.top - insets.bottom - 268;
+    const maxByHeight = height - insets.top - insets.bottom - 282;
     return Math.floor(Math.max(220, Math.min(maxByWidth, maxByHeight, 440)));
   }, [width, height, insets.top, insets.bottom]);
 
   const tileSize = boardSize / session.gridSize;
 
+  const [allPieces, setAllPieces] = useState<PuzzlePiece[]>(() =>
+    createPuzzlePieces(session.gridSize)
+  );
   const [trayPieces, setTrayPieces] = useState<PuzzlePiece[]>(() =>
-    shufflePieces(createPuzzlePieces(session.gridSize))
+    shufflePieces(allPieces)
   );
   const [placedPieces, setPlacedPieces] = useState<PuzzlePiece[]>([]);
   const [draggingPiece, setDraggingPiece] = useState<PuzzlePiece | null>(null);
@@ -78,9 +86,17 @@ export default function GameScreen() {
   const isCompleted =
     placedPieces.length === totalPieces && totalPieces > 0;
 
-  // Yeni oturum veya "Tekrar Oyna" tetiklendiğinde oyun durumunu sıfırla
+  // Yeni oturum veya "Tekrar Oyna" tetiklendiğinde yeni kenar matrisiyle oyunu sıfırla
+  const initializedSessionRef = useRef(session.sessionId);
   useEffect(() => {
-    setTrayPieces(shufflePieces(createPuzzlePieces(session.gridSize)));
+    if (initializedSessionRef.current === session.sessionId) {
+      return;
+    }
+    initializedSessionRef.current = session.sessionId;
+
+    const freshPieces = createPuzzlePieces(session.gridSize);
+    setAllPieces(freshPieces);
+    setTrayPieces(shufflePieces(freshPieces));
     setPlacedPieces([]);
     setDraggingPiece(null);
     setLastSnappedId(null);
@@ -157,6 +173,7 @@ export default function GameScreen() {
 
       setAttempts((prev) => prev + 1);
 
+      // dropX, dropY parçanın çıkıntılarına göre değil, temel ızgara hücresinin merkezidir
       const snapResult = evaluateSnap(piece, dropX, dropY, metrics, {
         scale: boardScale.value,
         translateX: boardTranslateX.value,
@@ -232,6 +249,8 @@ export default function GameScreen() {
           boardSize={boardSize}
           gridSize={session.gridSize}
           source={session.source}
+          skImage={skImage}
+          allPieces={allPieces}
           placedPieces={placedPieces}
           lastSnappedId={lastSnappedId}
           showPreview={showPreview}
@@ -252,6 +271,7 @@ export default function GameScreen() {
       <PieceTray
         pieces={trayPieces}
         source={session.source}
+        skImage={skImage}
         gridSize={session.gridSize}
         draggingPieceId={draggingPiece?.id ?? null}
         dragX={dragX}
@@ -264,6 +284,7 @@ export default function GameScreen() {
       <DragOverlay
         piece={draggingPiece}
         source={session.source}
+        skImage={skImage}
         gridSize={session.gridSize}
         tileSize={tileSize}
         dragX={dragX}

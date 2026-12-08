@@ -1,5 +1,13 @@
+import {
+  Canvas,
+  Image as SkiaImage,
+  Path,
+  Rect,
+  type SkImage,
+  type SkPath,
+} from '@shopify/react-native-skia';
 import React, { useCallback, useEffect, useMemo, useRef } from 'react';
-import { Image, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import {
   GestureDetector,
   usePanGesture,
@@ -24,12 +32,21 @@ import {
   clampBoardScale,
   clampBoardTranslation,
 } from '../utils/puzzleLogic';
-import { PuzzleTileContent } from './PuzzleTileContent';
+import {
+  createSkiaBoardGuidePath,
+  createSkiaPiecePath,
+} from '../utils/skiaJigsawPath';
+import {
+  SkiaJigsawPieceNode,
+  SkiaProceduralArtwork,
+} from './SkiaJigsawArtwork';
 
 interface PuzzleBoardProps {
   boardSize: number;
   gridSize: GridSize;
   source: PuzzleSource;
+  skImage: SkImage | null;
+  allPieces: readonly PuzzlePiece[];
   placedPieces: readonly PuzzlePiece[];
   lastSnappedId: string | null;
   showPreview: boolean;
@@ -40,76 +57,12 @@ interface PuzzleBoardProps {
   onScaleDisplayChange: (scale: number) => void;
 }
 
-interface PlacedPieceCellProps {
-  piece: PuzzlePiece;
-  source: PuzzleSource;
-  gridSize: GridSize;
-  tileSize: number;
-  isHighlighted: boolean;
-}
-
-const PlacedPieceCell = React.memo<PlacedPieceCellProps>(
-  ({ piece, source, gridSize, tileSize, isHighlighted }) => {
-    return (
-      <View
-        style={[
-          styles.placedPiece,
-          {
-            width: tileSize,
-            height: tileSize,
-            left: piece.col * tileSize,
-            top: piece.row * tileSize,
-          },
-          isHighlighted && styles.highlightedPiece,
-        ]}
-      >
-        <PuzzleTileContent
-          source={source}
-          row={piece.row}
-          col={piece.col}
-          gridSize={gridSize}
-          tileSize={tileSize}
-        />
-      </View>
-    );
-  }
-);
-
-const ProceduralFullPreview = React.memo<{
-  gridSize: GridSize;
-  boardSize: number;
-}>(({ gridSize, boardSize }) => {
-  const tileSize = boardSize / gridSize;
-  const cells = useMemo(() => {
-    const items: { key: string; row: number; col: number }[] = [];
-    for (let row = 0; row < gridSize; row += 1) {
-      for (let col = 0; col < gridSize; col += 1) {
-        items.push({ key: `${row}-${col}`, row, col });
-      }
-    }
-    return items;
-  }, [gridSize]);
-
-  return (
-    <View style={[styles.previewGrid, { width: boardSize, height: boardSize }]}>
-      {cells.map((cell) => (
-        <PuzzleTileContent
-          key={cell.key}
-          source={{ kind: 'procedural' }}
-          row={cell.row}
-          col={cell.col}
-          gridSize={gridSize}
-          tileSize={tileSize}
-        />
-      ))}
-    </View>
-  );
-});
-
 const PuzzleBoardComponent: React.FC<PuzzleBoardProps> = ({
   boardSize,
   gridSize,
   source,
+  skImage,
+  allPieces,
   placedPieces,
   lastSnappedId,
   showPreview,
@@ -143,6 +96,29 @@ const PuzzleBoardComponent: React.FC<PuzzleBoardProps> = ({
     const timer = setTimeout(measureBoard, 60);
     return () => clearTimeout(timer);
   }, [measureBoard]);
+
+  // Tüm tahta parçalarının Skia Path'lerini oturum başına tek seferde önceden hesapla
+  const piecePathMap = useMemo(() => {
+    const map = new Map<string, SkPath>();
+    for (const piece of allPieces) {
+      map.set(
+        piece.id,
+        createSkiaPiecePath(
+          piece.edges,
+          tileSize,
+          piece.col * tileSize,
+          piece.row * tileSize
+        )
+      );
+    }
+    return map;
+  }, [allPieces, tileSize]);
+
+  // Tüm iç birbirine geçmeli yapboz kılavuz hatlarını tek Skia Path olarak oluştur
+  const boardGuidePath = useMemo(
+    () => createSkiaBoardGuidePath(allPieces, gridSize, tileSize),
+    [allPieces, gridSize, tileSize]
+  );
 
   const pinchGesture = usePinchGesture({
     onActivate: () => {
@@ -220,14 +196,17 @@ const PuzzleBoardComponent: React.FC<PuzzleBoardProps> = ({
     ],
   }));
 
-  // 10x10 modda 100 yerine sadece 18 ince çizgi çizerek hafif performans sağlar.
-  const gridLineIndices = useMemo(() => {
-    const indices: number[] = [];
-    for (let i = 1; i < gridSize; i += 1) {
-      indices.push(i);
-    }
-    return indices;
-  }, [gridSize]);
+  const boardNumberFontSize = Math.max(
+    8,
+    Math.min(18, Math.floor(tileSize * (gridSize === 10 ? 0.3 : 0.32)))
+  );
+
+  const labelsToRender =
+    source.kind === 'procedural'
+      ? showPreview
+        ? allPieces
+        : placedPieces
+      : [];
 
   return (
     <View
@@ -246,56 +225,106 @@ const PuzzleBoardComponent: React.FC<PuzzleBoardProps> = ({
             animatedBoardStyle,
           ]}
         >
-          {/* Kılavuz ızgara çizgileri */}
-          <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-            {gridLineIndices.map((i) => (
-              <React.Fragment key={i}>
-                <View
-                  style={[
-                    styles.verticalLine,
-                    { left: i * tileSize, height: boardSize },
-                  ]}
-                />
-                <View
-                  style={[
-                    styles.horizontalLine,
-                    { top: i * tileSize, width: boardSize },
-                  ]}
-                />
-              </React.Fragment>
-            ))}
-          </View>
-
-          {/* Kilitlenmiş (Snap edilmiş) parçalar */}
-          {placedPieces.map((piece) => (
-            <PlacedPieceCell
-              key={piece.id}
-              piece={piece}
-              source={source}
-              gridSize={gridSize}
-              tileSize={tileSize}
-              isHighlighted={piece.id === lastSnappedId}
+          {/* Tek Skia Canvas: 100 parçalı modda dahi tek GPU bağlamı ile yüksek FPS */}
+          <Canvas style={{ width: boardSize, height: boardSize }}>
+            <Rect
+              x={0}
+              y={0}
+              width={boardSize}
+              height={boardSize}
+              color="#0F172A"
             />
-          ))}
 
-          {/* Önizleme katmanı (Orijinal Resmi Göster) */}
+            {/* Boş yapboz yuvalarının birbirine geçmeli kılavuz çizgisi */}
+            <Path
+              path={boardGuidePath}
+              style="stroke"
+              strokeWidth={Math.max(0.75, tileSize * 0.018)}
+              color="rgba(148, 163, 184, 0.28)"
+              strokeJoin="round"
+              strokeCap="round"
+            />
+
+            {/* Yerleşip kilitlenmiş klasik yapboz parçaları */}
+            {!showPreview &&
+              placedPieces.map((piece) => {
+                const path = piecePathMap.get(piece.id);
+                if (!path) return null;
+                return (
+                  <SkiaJigsawPieceNode
+                    key={piece.id}
+                    path={path}
+                    source={source}
+                    skImage={skImage}
+                    row={piece.row}
+                    col={piece.col}
+                    gridSize={gridSize}
+                    tileSize={tileSize}
+                    originX={piece.col * tileSize}
+                    originY={piece.row * tileSize}
+                    highlighted={piece.id === lastSnappedId}
+                  />
+                );
+              })}
+
+            {/* Önizleme katmanı (Orijinal resim + yapboz kesim çizgileri) */}
+            {showPreview && (
+              <>
+                {source.kind === 'image' && skImage ? (
+                  <SkiaImage
+                    image={skImage}
+                    x={0}
+                    y={0}
+                    width={boardSize}
+                    height={boardSize}
+                    fit="cover"
+                  />
+                ) : (
+                  <SkiaProceduralArtwork x={0} y={0} size={boardSize} />
+                )}
+                <Path
+                  path={boardGuidePath}
+                  style="stroke"
+                  strokeWidth={Math.max(0.7, tileSize * 0.016)}
+                  color="rgba(15, 23, 42, 0.35)"
+                />
+              </>
+            )}
+          </Canvas>
+
+          {/* Prosedürel mod numara etiketleri (temel ızgara hücre merkezinde) */}
+          {labelsToRender.length > 0 && (
+            <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+              {labelsToRender.map((piece) => (
+                <View
+                  key={piece.id}
+                  style={[
+                    styles.cellNumberBox,
+                    {
+                      width: tileSize,
+                      height: tileSize,
+                      left: piece.col * tileSize,
+                      top: piece.row * tileSize,
+                    },
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.cellNumberText,
+                      { fontSize: boardNumberFontSize },
+                    ]}
+                    numberOfLines={1}
+                  >
+                    {piece.index + 1}
+                  </Text>
+                </View>
+              ))}
+            </View>
+          )}
+
           {showPreview && (
-            <View pointerEvents="none" style={styles.previewOverlay}>
-              {source.kind === 'image' ? (
-                <Image
-                  source={{ uri: source.uri }}
-                  resizeMode="cover"
-                  style={{ width: boardSize, height: boardSize }}
-                />
-              ) : (
-                <ProceduralFullPreview
-                  gridSize={gridSize}
-                  boardSize={boardSize}
-                />
-              )}
-              <View style={styles.previewBadge}>
-                <Text style={styles.previewBadgeText}>ÖNİZLEME</Text>
-              </View>
+            <View pointerEvents="none" style={styles.previewBadge}>
+              <Text style={styles.previewBadgeText}>ÖNİZLEME</Text>
             </View>
           )}
         </Animated.View>
@@ -323,40 +352,23 @@ const styles = StyleSheet.create({
     backgroundColor: '#0F172A',
     position: 'relative',
   },
-  verticalLine: {
+  cellNumberBox: {
     position: 'absolute',
-    top: 0,
-    width: StyleSheet.hairlineWidth,
-    backgroundColor: 'rgba(148, 163, 184, 0.24)',
-  },
-  horizontalLine: {
-    position: 'absolute',
-    left: 0,
-    height: StyleSheet.hairlineWidth,
-    backgroundColor: 'rgba(148, 163, 184, 0.24)',
-  },
-  placedPiece: {
-    position: 'absolute',
-  },
-  highlightedPiece: {
-    borderWidth: 1.5,
-    borderColor: '#34D399',
-  },
-  previewOverlay: {
-    ...StyleSheet.absoluteFill,
-    opacity: 0.92,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  previewGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
+  cellNumberText: {
+    color: '#FFFFFF',
+    fontWeight: '800',
+    textShadowColor: 'rgba(15, 23, 42, 0.85)',
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 3,
   },
   previewBadge: {
     position: 'absolute',
     top: 10,
     right: 10,
-    backgroundColor: 'rgba(15, 23, 42, 0.78)',
+    backgroundColor: 'rgba(15, 23, 42, 0.82)',
     paddingHorizontal: 10,
     paddingVertical: 4,
     borderRadius: 999,
