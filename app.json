@@ -1,7 +1,8 @@
 {
   "expo": {
-    "name": "puzzle-shot",
+    "name": "Puzzle Shot",
     "slug": "puzzle-shot",
+    "scheme": "puzzleshot",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
@@ -20,6 +21,16 @@
     },
     "web": {
       "favicon": "./assets/favicon.png"
-    }
+    },
+    "plugins": [
+      "expo-router",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Puzzle Shot, yapboz oluşturmak için fotoğraf galerinize erişim ister.",
+          "cameraPermission": "Puzzle Shot, yapboz için fotoğraf çekmek üzere kameranıza erişim ister."
+        }
+      ]
+    ]
   }
 }
