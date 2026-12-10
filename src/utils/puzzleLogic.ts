@@ -15,22 +15,23 @@ export const MIN_BOARD_SCALE = 1;
 export const MAX_BOARD_SCALE = 3.5;
 
 /**
- * Seçilen NxN ızgara için birbirine geçmeli (interlocking) kenar matrisine sahip
- * tüm yapboz parçalarını üretir.
+ * Seçilen cols × rows ızgara (örn. Campaign: 3×6 = 18 parça, Custom: 3×3 / 5×5 / 10×10)
+ * için birbirine geçmeli (interlocking) kenar matrisine sahip tüm parçaları üretir.
  */
 export function createPuzzlePieces(
-  gridSize: GridSize,
+  cols: number,
+  rows: number,
   rng: () => number = Math.random
 ): PuzzlePiece[] {
-  const edgeMatrix = generateEdgeMatrix(gridSize, rng);
-  const total = gridSize * gridSize;
+  const edgeMatrix = generateEdgeMatrix(cols, rows, rng);
+  const total = cols * rows;
   const pieces: PuzzlePiece[] = new Array(total);
 
   for (let index = 0; index < total; index += 1) {
-    const row = Math.floor(index / gridSize);
-    const col = index % gridSize;
+    const row = Math.floor(index / cols);
+    const col = index % cols;
     pieces[index] = {
-      id: `${gridSize}-${row}-${col}`,
+      id: `${cols}x${rows}-${row}-${col}`,
       index,
       row,
       col,
@@ -59,18 +60,46 @@ export function shufflePieces(
 }
 
 /**
- * Yakınlaştırılmış tahtanın kaydırma (Pan) mesafesini güvenli sınırlarda tutar.
+ * Verilen ekran boşluğuna tam sığan ve cols:rows oranını birebir koruyan
+ * (örn. 3×6 için 1:2 dikey, N×N için 1:1 kare) tahta ve hücre boyutlarını hesaplar.
+ */
+export function computeResponsiveBoardSize(
+  cols: number,
+  rows: number,
+  maxWidth: number,
+  maxHeight: number
+): {
+  readonly tileSize: number;
+  readonly boardWidth: number;
+  readonly boardHeight: number;
+} {
+  const safeMaxW = Math.max(120, maxWidth);
+  const safeMaxH = Math.max(180, maxHeight);
+  const tileSize = Math.max(
+    18,
+    Math.floor(Math.min(safeMaxW / cols, safeMaxH / rows))
+  );
+  return {
+    tileSize,
+    boardWidth: tileSize * cols,
+    boardHeight: tileSize * rows,
+  };
+}
+
+/**
+ * Yakınlaştırılmış tahtanın tek bir eksendeki (X veya Y) kaydırma mesafesini
+ * güvenli sınırlarda tutar.
  */
 export function clampBoardTranslation(
   translate: number,
   scale: number,
-  boardSize: number
+  axisBoardSize: number
 ): number {
   'worklet';
-  if (scale <= 1 || boardSize <= 0) {
+  if (scale <= 1 || axisBoardSize <= 0) {
     return 0;
   }
-  const maxOffset = ((scale - 1) * boardSize) / 2;
+  const maxOffset = ((scale - 1) * axisBoardSize) / 2;
   if (translate > maxOffset) return maxOffset;
   if (translate < -maxOffset) return -maxOffset;
   return translate;
@@ -87,8 +116,9 @@ export function clampBoardScale(scale: number): number {
 }
 
 /**
- * Ekran koordinatını (dropX, dropY), tahtanın mevcut zoom/pan dönüşümüne göre
- * ölçeklenmemiş tahta-içi koordinata [0..boardSize] dönüştürür.
+ * Ekran koordinatını (screenX, screenY), dikdörtgen veya kare tahtanın mevcut
+ * zoom/pan dönüşümüne göre ölçeklenmemiş tahta-içi koordinata
+ * ([0..boardWidth], [0..boardHeight]) dönüştürür.
  */
 export function screenToBoardLocal(
   screenX: number,
@@ -97,15 +127,17 @@ export function screenToBoardLocal(
   transform: BoardTransform
 ): { localX: number; localY: number } {
   const safeScale = transform.scale > 0 ? transform.scale : 1;
-  const boardCenterX = boardMetrics.pageX + boardMetrics.boardSize / 2;
-  const boardCenterY = boardMetrics.pageY + boardMetrics.boardSize / 2;
+  const workspaceCenterX =
+    boardMetrics.pageX + boardMetrics.workspaceWidth / 2;
+  const workspaceCenterY =
+    boardMetrics.pageY + boardMetrics.workspaceHeight / 2;
 
   const localX =
-    (screenX - boardCenterX - transform.translateX) / safeScale +
-    boardMetrics.boardSize / 2;
+    (screenX - workspaceCenterX - transform.translateX) / safeScale +
+    boardMetrics.boardWidth / 2;
   const localY =
-    (screenY - boardCenterY - transform.translateY) / safeScale +
-    boardMetrics.boardSize / 2;
+    (screenY - workspaceCenterY - transform.translateY) / safeScale +
+    boardMetrics.boardHeight / 2;
 
   return { localX, localY };
 }
@@ -148,19 +180,7 @@ export function evaluateSnap(
 }
 
 /**
- * Saniye cinsinden süreyi "MM:SS" formatına çevirir.
- */
-export function formatDuration(totalSeconds: number): string {
-  const clamped = Math.max(0, Math.floor(totalSeconds));
-  const minutes = Math.floor(clamped / 60);
-  const seconds = clamped % 60;
-  const mm = minutes < 10 ? `0${minutes}` : `${minutes}`;
-  const ss = seconds < 10 ? `0${seconds}` : `${seconds}`;
-  return `${mm}:${ss}`;
-}
-
-/**
- * Zorluk boyutunun mobil sınırlar içinde (3, 5 veya 10) geçerli olduğunu doğrular.
+ * Serbest Mod zorluk boyutunun mobil sınırlar içinde (3, 5 veya 10) geçerli olduğunu doğrular.
  */
 export function isValidGridSize(value: number): value is GridSize {
   return value === 3 || value === 5 || value === 10;

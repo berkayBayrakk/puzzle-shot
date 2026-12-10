@@ -26,15 +26,24 @@ import { GameHud } from '../components/GameHud';
 import { PieceTray } from '../components/PieceTray';
 import { PuzzleBoard } from '../components/PuzzleBoard';
 import { VictoryModal } from '../components/VictoryModal';
+import { TOTAL_CAMPAIGN_LEVELS } from '../constants/levelImages';
 import {
   clearFallbackNotice,
   restartCurrentSession,
+  startCampaignLevel,
   useGameSession,
 } from '../state/gameStore';
-import type { BoardMetrics, PuzzlePiece } from '../types/puzzle';
+import { recordLevelCompletion } from '../state/levelProgressStore';
+import type { BoardCluster, BoardMetrics, PuzzlePiece } from '../types/puzzle';
 import {
+  computePuzzleProgressCount,
+  createClusterAtLocalPoint,
+  resolveClusterDrop,
+} from '../utils/clusterLogic';
+import {
+  computeResponsiveBoardSize,
   createPuzzlePieces,
-  evaluateSnap,
+  screenToBoardLocal,
   shufflePieces,
 } from '../utils/puzzleLogic';
 
@@ -43,36 +52,62 @@ export default function GameScreen() {
   const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
 
-  const totalPieces = session.gridSize * session.gridSize;
+  const totalPieces = session.cols * session.rows;
 
-  // Fotoğrafı GPU'ya tek seferde yükle ve Board + Tray + DragOverlay arasında paylaş
-  const imageUri = session.source.kind === 'image' ? session.source.uri : null;
-  const skImage = useImage(imageUri);
+  // Fotoğrafı veya Metro seviye görselini GPU'ya tek seferde yükle ve tüm bileşenlerde paylaş
+  const imageSource =
+    session.source.kind === 'image'
+      ? session.source.uri
+      : session.source.kind === 'asset'
+        ? session.source.asset
+        : null;
+  const skImage = useImage(imageSource);
 
-  // Responsive 1:1 tahta boyutu (tüm telefon ve tablet ekranlarında taşma olmadan)
-  const boardSize = useMemo(() => {
-    const maxByWidth = width - 32;
-    const maxByHeight = height - insets.top - insets.bottom - 282;
-    return Math.floor(Math.max(220, Math.min(maxByWidth, maxByHeight, 440)));
-  }, [width, height, insets.top, insets.bottom]);
+  // Sola ve sağa doğru genişletilmiş tam enli çalışma alanı + ortalanmış yapboz tahtası
+  const { workspaceWidth, workspaceHeight, boardWidth, boardHeight, tileSize } =
+    useMemo(() => {
+      const wsWidth = Math.floor(Math.max(260, width - 12));
+      const availableHeight = Math.floor(
+        Math.max(240, height - insets.top - insets.bottom - 244)
+      );
+      const board = computeResponsiveBoardSize(
+        session.cols,
+        session.rows,
+        Math.min(wsWidth - 8, 520),
+        Math.min(availableHeight - 8, 580)
+      );
+      return {
+        workspaceWidth: wsWidth,
+        workspaceHeight: Math.max(board.boardHeight, availableHeight),
+        boardWidth: board.boardWidth,
+        boardHeight: board.boardHeight,
+        tileSize: board.tileSize,
+      };
+    }, [session.cols, session.rows, width, height, insets.top, insets.bottom]);
 
-  const tileSize = boardSize / session.gridSize;
+  const frameOriginX = (workspaceWidth - boardWidth) / 2;
+  const frameOriginY = (workspaceHeight - boardHeight) / 2;
 
   const [allPieces, setAllPieces] = useState<PuzzlePiece[]>(() =>
-    createPuzzlePieces(session.gridSize)
+    createPuzzlePieces(session.cols, session.rows)
   );
   const [trayPieces, setTrayPieces] = useState<PuzzlePiece[]>(() =>
     shufflePieces(allPieces)
   );
-  const [placedPieces, setPlacedPieces] = useState<PuzzlePiece[]>([]);
-  const [draggingPiece, setDraggingPiece] = useState<PuzzlePiece | null>(null);
-  const [lastSnappedId, setLastSnappedId] = useState<string | null>(null);
+  const [clusters, setClusters] = useState<BoardCluster[]>([]);
+  const [draggingTrayPiece, setDraggingTrayPiece] =
+    useState<PuzzlePiece | null>(null);
+  const [draggingClusterId, setDraggingClusterId] = useState<string | null>(
+    null
+  );
+  const [highlightedPieceIds, setHighlightedPieceIds] = useState<string[]>([]);
   const [showPreview, setShowPreview] = useState(false);
   const [zoomLevel, setZoomLevel] = useState(1);
-  const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [attempts, setAttempts] = useState(0);
 
   const boardMetricsRef = useRef<BoardMetrics | null>(null);
+  const recordedCompletionSessionRef = useRef<number | null>(null);
+  const zOrderCounterRef = useRef(1);
 
   // UI-thread Reanimated SharedValue'ları (60fps+ sürükleme ve pinch/pan)
   const boardScale = useSharedValue(1);
@@ -83,10 +118,17 @@ export default function GameScreen() {
   const dragY = useSharedValue(0);
   const isDragging = useSharedValue(false);
 
-  const isCompleted =
-    placedPieces.length === totalPieces && totalPieces > 0;
+  const progressCount = useMemo(
+    () => computePuzzleProgressCount(clusters, totalPieces),
+    [clusters, totalPieces]
+  );
 
-  // Yeni oturum veya "Tekrar Oyna" tetiklendiğinde yeni kenar matrisiyle oyunu sıfırla
+  const isCompleted =
+    totalPieces > 0 &&
+    clusters.length === 1 &&
+    clusters[0].pieces.length === totalPieces;
+
+  // Yeni oturum, "Sonraki Seviye" veya "Tekrar Oyna" tetiklendiğinde oyunu sıfırla
   const initializedSessionRef = useRef(session.sessionId);
   useEffect(() => {
     if (initializedSessionRef.current === session.sessionId) {
@@ -94,16 +136,17 @@ export default function GameScreen() {
     }
     initializedSessionRef.current = session.sessionId;
 
-    const freshPieces = createPuzzlePieces(session.gridSize);
+    const freshPieces = createPuzzlePieces(session.cols, session.rows);
     setAllPieces(freshPieces);
     setTrayPieces(shufflePieces(freshPieces));
-    setPlacedPieces([]);
-    setDraggingPiece(null);
-    setLastSnappedId(null);
+    setClusters([]);
+    setDraggingTrayPiece(null);
+    setDraggingClusterId(null);
+    setHighlightedPieceIds([]);
     setShowPreview(false);
     setZoomLevel(1);
-    setElapsedSeconds(0);
     setAttempts(0);
+    zOrderCounterRef.current = 1;
 
     boardScale.value = 1;
     boardTranslateX.value = 0;
@@ -111,28 +154,30 @@ export default function GameScreen() {
     isDragging.value = false;
   }, [
     session.sessionId,
-    session.gridSize,
+    session.cols,
+    session.rows,
     boardScale,
     boardTranslateX,
     boardTranslateY,
     isDragging,
   ]);
 
-  // Canlı kronometre (tamamlandığında otomatik durur)
+  // Seviye Modunda oyun tamamlandığında ilerlemeyi AsyncStorage'a kalıcı kaydet ve sonraki seviyeyi aç
   useEffect(() => {
-    if (isCompleted) return;
-    const interval = setInterval(() => {
-      setElapsedSeconds((prev) => prev + 1);
-    }, 1000);
-    return () => clearInterval(interval);
-  }, [isCompleted, session.sessionId]);
+    if (!isCompleted) return;
+    if (session.mode !== 'campaign' || session.levelId === undefined) return;
+    if (recordedCompletionSessionRef.current === session.sessionId) return;
 
-  // Son oturan parçanın vurgu çerçevesini kısa süre sonra temizle
+    recordedCompletionSessionRef.current = session.sessionId;
+    recordLevelCompletion(session.levelId);
+  }, [isCompleted, session.mode, session.levelId, session.sessionId]);
+
+  // Son birleşen/oturan parçaların vurgu çerçevesini kısa süre sonra temizle
   useEffect(() => {
-    if (!lastSnappedId) return;
-    const timer = setTimeout(() => setLastSnappedId(null), 650);
+    if (highlightedPieceIds.length === 0) return;
+    const timer = setTimeout(() => setHighlightedPieceIds([]), 650);
     return () => clearTimeout(timer);
-  }, [lastSnappedId]);
+  }, [highlightedPieceIds]);
 
   const handleBoardMetricsChange = useCallback((metrics: BoardMetrics) => {
     boardMetricsRef.current = metrics;
@@ -153,76 +198,358 @@ export default function GameScreen() {
     setShowPreview((prev) => !prev);
   }, []);
 
-  const handleDragStart = useCallback((piece: PuzzlePiece) => {
-    setDraggingPiece(piece);
+  /**
+   * İpucu butonu: havuzdaki veya tahtada serbest duran rastgele bir parçayı
+   * doğrudan doğru hedef konumuna (0, 0) kilitleyerek birleştirir.
+   */
+  const handleHint = useCallback(() => {
+    if (isCompleted) return;
+
+    const currentMetrics = boardMetricsRef.current;
+    const activeTileSize = currentMetrics?.tileSize ?? tileSize;
+    const activeBoardW = currentMetrics?.boardWidth ?? boardWidth;
+    const activeBoardH = currentMetrics?.boardHeight ?? boardHeight;
+    const activeOriginX = currentMetrics?.frameOriginX ?? frameOriginX;
+    const activeOriginY = currentMetrics?.frameOriginY ?? frameOriginY;
+
+    setShowPreview(false);
+    setAttempts((prev) => prev + 1);
+
+    // 1) Havuzda parça varsa rastgele birini alıp doğrudan tahtaya kilitle
+    if (trayPieces.length > 0) {
+      const candidates = draggingTrayPiece
+        ? trayPieces.filter((item) => item.id !== draggingTrayPiece.id)
+        : trayPieces;
+      const pool = candidates.length > 0 ? candidates : trayPieces;
+      const picked = pool[Math.floor(Math.random() * pool.length)];
+      if (!picked) return;
+
+      if (draggingTrayPiece?.id === picked.id) {
+        setDraggingTrayPiece(null);
+        isDragging.value = false;
+      }
+
+      setTrayPieces((prev) => prev.filter((item) => item.id !== picked.id));
+      setClusters((prevClusters) => {
+        const lockedPieceCluster: BoardCluster = {
+          id: `hint-${picked.id}-${++zOrderCounterRef.current}`,
+          pieces: [picked],
+          offsetX: 0,
+          offsetY: 0,
+          isLocked: true,
+          zOrder: 0,
+        };
+        const outcome = resolveClusterDrop({
+          existingClusters: prevClusters,
+          droppedCluster: lockedPieceCluster,
+          tileSize: activeTileSize,
+          boardWidth: activeBoardW,
+          boardHeight: activeBoardH,
+          frameOriginX: activeOriginX,
+          frameOriginY: activeOriginY,
+          totalPieces,
+          nextZOrder: ++zOrderCounterRef.current,
+        });
+        setHighlightedPieceIds([picked.id]);
+        if (outcome.isCompleted) {
+          Haptics.notificationAsync(
+            Haptics.NotificationFeedbackType.Success
+          ).catch(() => {});
+        } else {
+          Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(
+            () => {}
+          );
+        }
+        return outcome.clusters;
+      });
+      return;
+    }
+
+    // 2) Havuz boşsa tahtadaki kilitlenmemiş serbest parçalardan birini yerine kilitle
+    setClusters((prevClusters) => {
+      const unlockedClusters = prevClusters.filter((c) => !c.isLocked);
+      if (unlockedClusters.length === 0) return prevClusters;
+
+      const sourceCluster =
+        unlockedClusters[Math.floor(Math.random() * unlockedClusters.length)];
+      const picked =
+        sourceCluster.pieces[
+          Math.floor(Math.random() * sourceCluster.pieces.length)
+        ];
+      if (!picked) return prevClusters;
+
+      const updatedOthers: BoardCluster[] = [];
+      for (const c of prevClusters) {
+        if (c.id !== sourceCluster.id) {
+          updatedOthers.push(c);
+        } else {
+          const remaining = c.pieces.filter((p) => p.id !== picked.id);
+          if (remaining.length > 0) {
+            updatedOthers.push({ ...c, pieces: remaining });
+          }
+        }
+      }
+
+      const lockedPieceCluster: BoardCluster = {
+        id: `hint-${picked.id}-${++zOrderCounterRef.current}`,
+        pieces: [picked],
+        offsetX: 0,
+        offsetY: 0,
+        isLocked: true,
+        zOrder: 0,
+      };
+
+      const outcome = resolveClusterDrop({
+        existingClusters: updatedOthers,
+        droppedCluster: lockedPieceCluster,
+        tileSize: activeTileSize,
+        boardWidth: activeBoardW,
+        boardHeight: activeBoardH,
+        frameOriginX: activeOriginX,
+        frameOriginY: activeOriginY,
+        totalPieces,
+        nextZOrder: ++zOrderCounterRef.current,
+      });
+
+      setDraggingClusterId(null);
+      setHighlightedPieceIds([picked.id]);
+      if (outcome.isCompleted) {
+        Haptics.notificationAsync(
+          Haptics.NotificationFeedbackType.Success
+        ).catch(() => {});
+      } else {
+        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
+      }
+      return outcome.clusters;
+    });
+  }, [
+    isCompleted,
+    trayPieces,
+    draggingTrayPiece,
+    isDragging,
+    tileSize,
+    boardWidth,
+    boardHeight,
+    frameOriginX,
+    frameOriginY,
+    totalPieces,
+  ]);
+
+  // Havuzdan parça sürükleme başlangıcı
+  const handleTrayDragStart = useCallback((piece: PuzzlePiece) => {
+    setDraggingTrayPiece(piece);
     Haptics.selectionAsync().catch(() => {});
   }, []);
 
-  const handleDragEnd = useCallback(
+  // Havuzdan bırakılan parça tahta üzerindeyse orada kalır ve komşularıyla birleşebilir
+  const handleTrayDragEnd = useCallback(
     (
       piece: PuzzlePiece,
       dropX: number,
       dropY: number,
       canceled: boolean
     ) => {
-      setDraggingPiece(null);
+      setDraggingTrayPiece(null);
       if (canceled) return;
 
       const metrics = boardMetricsRef.current;
       if (!metrics) return;
 
+      // Parça havuz bölgesinin içine geri bırakıldıysa havuzda kalsın
+      const boardBottomBoundary = metrics.pageY + metrics.workspaceHeight + 24;
+      if (dropY > boardBottomBoundary) {
+        return;
+      }
+
       setAttempts((prev) => prev + 1);
 
-      // dropX, dropY parçanın çıkıntılarına göre değil, temel ızgara hücresinin merkezidir
-      const snapResult = evaluateSnap(piece, dropX, dropY, metrics, {
+      const { localX, localY } = screenToBoardLocal(dropX, dropY, metrics, {
         scale: boardScale.value,
         translateX: boardTranslateX.value,
         translateY: boardTranslateY.value,
       });
 
-      if (snapResult.snapped) {
-        setTrayPieces((prev) => prev.filter((item) => item.id !== piece.id));
-        setPlacedPieces((prev) => {
-          if (prev.some((item) => item.id === piece.id)) {
-            return prev;
-          }
-          const next = [...prev, piece];
-          if (next.length === totalPieces) {
-            Haptics.notificationAsync(
-              Haptics.NotificationFeedbackType.Success
-            ).catch(() => {});
-          } else {
-            Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(
-              () => {}
-            );
-          }
-          return next;
+      const nextZ = ++zOrderCounterRef.current;
+      const droppedCluster = createClusterAtLocalPoint({
+        piece,
+        localX,
+        localY,
+        tileSize: metrics.tileSize,
+        zOrder: nextZ,
+      });
+
+      setTrayPieces((prev) => prev.filter((item) => item.id !== piece.id));
+      setClusters((prevClusters) => {
+        // Aynı parça zaten tahtadaysa tekrar ekleme
+        if (
+          prevClusters.some((c) => c.pieces.some((p) => p.id === piece.id))
+        ) {
+          return prevClusters;
+        }
+
+        const outcome = resolveClusterDrop({
+          existingClusters: prevClusters,
+          droppedCluster,
+          tileSize: metrics.tileSize,
+          boardWidth: metrics.boardWidth,
+          boardHeight: metrics.boardHeight,
+          frameOriginX: metrics.frameOriginX,
+          frameOriginY: metrics.frameOriginY,
+          totalPieces,
+          nextZOrder: nextZ,
         });
-        setLastSnappedId(piece.id);
-      } else {
-        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-      }
+
+        if (outcome.isCompleted) {
+          setHighlightedPieceIds(outcome.mergedPieceIds as string[]);
+          Haptics.notificationAsync(
+            Haptics.NotificationFeedbackType.Success
+          ).catch(() => {});
+        } else if (outcome.didSnapToNeighbor || outcome.didLockToBoard) {
+          setHighlightedPieceIds(outcome.mergedPieceIds as string[]);
+          Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(
+            () => {}
+          );
+        } else {
+          Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(
+            () => {}
+          );
+        }
+
+        return outcome.clusters;
+      });
     },
     [boardScale, boardTranslateX, boardTranslateY, totalPieces]
   );
+
+  // Tahtadaki serbest parça/grup sürüklenmeye başladığında en üste al
+  const handleClusterDragStart = useCallback((clusterId: string) => {
+    const nextZ = ++zOrderCounterRef.current;
+    setDraggingClusterId(clusterId);
+    setClusters((prev) =>
+      prev.map((c) => (c.id === clusterId ? { ...c, zOrder: nextZ } : c))
+    );
+    Haptics.selectionAsync().catch(() => {});
+  }, []);
+
+  // Tahtadaki serbest parça/grup bırakıldığında yeni konumda kalır ve komşularıyla kenetlenir
+  const handleClusterDragEnd = useCallback(
+    (clusterId: string, deltaX: number, deltaY: number) => {
+      setDraggingClusterId(null);
+
+      if (Math.hypot(deltaX, deltaY) < 0.5) {
+        return;
+      }
+
+      const metrics = boardMetricsRef.current;
+      const activeTileSize = metrics?.tileSize ?? tileSize;
+      const activeBoardW = metrics?.boardWidth ?? boardWidth;
+      const activeBoardH = metrics?.boardHeight ?? boardHeight;
+      const activeOriginX = metrics?.frameOriginX ?? frameOriginX;
+      const activeOriginY = metrics?.frameOriginY ?? frameOriginY;
+
+      setAttempts((prev) => prev + 1);
+
+      setClusters((prevClusters) => {
+        const target = prevClusters.find((c) => c.id === clusterId);
+        if (!target || target.isLocked) {
+          return prevClusters;
+        }
+
+        const nextZ = ++zOrderCounterRef.current;
+        const movedCluster: BoardCluster = {
+          ...target,
+          offsetX: target.offsetX + deltaX,
+          offsetY: target.offsetY + deltaY,
+          zOrder: nextZ,
+        };
+
+        const outcome = resolveClusterDrop({
+          existingClusters: prevClusters,
+          droppedCluster: movedCluster,
+          tileSize: activeTileSize,
+          boardWidth: activeBoardW,
+          boardHeight: activeBoardH,
+          frameOriginX: activeOriginX,
+          frameOriginY: activeOriginY,
+          totalPieces,
+          nextZOrder: nextZ,
+        });
+
+        if (outcome.isCompleted) {
+          setHighlightedPieceIds(outcome.mergedPieceIds as string[]);
+          Haptics.notificationAsync(
+            Haptics.NotificationFeedbackType.Success
+          ).catch(() => {});
+        } else if (outcome.didSnapToNeighbor || outcome.didLockToBoard) {
+          setHighlightedPieceIds(outcome.mergedPieceIds as string[]);
+          Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(
+            () => {}
+          );
+        } else {
+          Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(
+            () => {}
+          );
+        }
+
+        return outcome.clusters;
+      });
+    },
+    [
+      tileSize,
+      boardWidth,
+      boardHeight,
+      frameOriginX,
+      frameOriginY,
+      totalPieces,
+    ]
+  );
+
+  const hasNextLevel =
+    session.mode === 'campaign' &&
+    session.levelId !== undefined &&
+    session.levelId < TOTAL_CAMPAIGN_LEVELS;
+
+  const handleNextLevel = useCallback(() => {
+    if (
+      session.levelId === undefined ||
+      session.levelId >= TOTAL_CAMPAIGN_LEVELS
+    ) {
+      return;
+    }
+    startCampaignLevel(session.levelId + 1);
+  }, [session.levelId]);
 
   const handlePlayAgain = useCallback(() => {
     restartCurrentSession();
   }, []);
 
-  const handleBackHome = useCallback(() => {
+  const handleBackStep = useCallback(() => {
     router.back();
   }, []);
+
+  const handleGoHome = useCallback(() => {
+    if (router.canDismiss()) {
+      router.dismissAll();
+    } else {
+      router.replace('/');
+    }
+  }, []);
+
+  const hudTitleBadge =
+    session.mode === 'campaign' && session.levelId !== undefined
+      ? `Sv. ${session.levelId}`
+      : `${session.cols}×${session.rows}`;
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
       <GameHud
-        placedCount={placedPieces.length}
+        titleBadge={hudTitleBadge}
+        placedCount={progressCount}
         totalCount={totalPieces}
-        elapsedSeconds={elapsedSeconds}
         showPreview={showPreview}
         zoomLevel={zoomLevel}
-        onBack={handleBackHome}
+        onBack={handleBackStep}
+        onHint={handleHint}
         onTogglePreview={handleTogglePreview}
         onResetZoom={handleResetZoom}
       />
@@ -246,25 +573,31 @@ export default function GameScreen() {
 
       <View style={styles.boardArea}>
         <PuzzleBoard
-          boardSize={boardSize}
-          gridSize={session.gridSize}
+          workspaceWidth={workspaceWidth}
+          workspaceHeight={workspaceHeight}
+          boardWidth={boardWidth}
+          boardHeight={boardHeight}
+          cols={session.cols}
+          rows={session.rows}
           source={session.source}
           skImage={skImage}
           allPieces={allPieces}
-          placedPieces={placedPieces}
-          lastSnappedId={lastSnappedId}
+          clusters={clusters}
+          draggingClusterId={draggingClusterId}
+          highlightedPieceIds={highlightedPieceIds}
           showPreview={showPreview}
           boardScale={boardScale}
           boardTranslateX={boardTranslateX}
           boardTranslateY={boardTranslateY}
           onBoardMetricsChange={handleBoardMetricsChange}
           onScaleDisplayChange={handleScaleDisplayChange}
+          onClusterDragStart={handleClusterDragStart}
+          onClusterDragEnd={handleClusterDragEnd}
         />
 
         <Text style={styles.gestureTip}>
-          {session.gridSize === 10
-            ? 'İki parmakla yakınlaştır & kaydır · Çift dokunuş tahtayı sıfırlar'
-            : 'İki parmakla yakınlaştırabilir, çift dokunuşla sıfırlayabilirsin'}
+          Parçaları tahtaya bırakıp birbirine kenetleyebilir, grupları tek
+          parça gibi taşıyabilirsin
         </Text>
       </View>
 
@@ -272,20 +605,22 @@ export default function GameScreen() {
         pieces={trayPieces}
         source={session.source}
         skImage={skImage}
-        gridSize={session.gridSize}
-        draggingPieceId={draggingPiece?.id ?? null}
+        cols={session.cols}
+        rows={session.rows}
+        draggingPieceId={draggingTrayPiece?.id ?? null}
         dragX={dragX}
         dragY={dragY}
         isDragging={isDragging}
-        onDragStart={handleDragStart}
-        onDragEnd={handleDragEnd}
+        onDragStart={handleTrayDragStart}
+        onDragEnd={handleTrayDragEnd}
       />
 
       <DragOverlay
-        piece={draggingPiece}
+        piece={draggingTrayPiece}
         source={session.source}
         skImage={skImage}
-        gridSize={session.gridSize}
+        cols={session.cols}
+        rows={session.rows}
         tileSize={tileSize}
         dragX={dragX}
         dragY={dragY}
@@ -295,12 +630,16 @@ export default function GameScreen() {
 
       <VictoryModal
         visible={isCompleted}
-        gridSize={session.gridSize}
+        mode={session.mode}
+        levelId={session.levelId}
+        cols={session.cols}
+        rows={session.rows}
         source={session.source}
-        elapsedSeconds={elapsedSeconds}
         attempts={attempts}
+        hasNextLevel={hasNextLevel}
+        onNextLevel={handleNextLevel}
         onPlayAgain={handlePlayAgain}
-        onBackHome={handleBackHome}
+        onBackHome={handleGoHome}
       />
     </SafeAreaView>
   );
@@ -334,8 +673,8 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: 16,
-    gap: 10,
+    paddingHorizontal: 6,
+    gap: 6,
   },
   gestureTip: {
     color: '#64748B',

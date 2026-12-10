@@ -1,84 +1,34 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
-import React, { useState } from 'react';
-import {
-  ActivityIndicator,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import React from 'react';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { startGameSession } from '../state/gameStore';
-import { DIFFICULTY_OPTIONS, type GridSize } from '../types/puzzle';
-import {
-  captureImageWithCamera,
-  pickImageFromGallery,
-} from '../utils/imagePrep';
-
-type LoadingAction = 'gallery' | 'camera' | null;
+import { getCampaignLevelGrid } from '../constants/levelConfig';
+import { TOTAL_CAMPAIGN_LEVELS } from '../constants/levelImages';
+import { startCampaignLevel } from '../state/gameStore';
+import { useLevelProgress } from '../state/levelProgressStore';
 
 export default function HomeScreen() {
-  const [selectedGrid, setSelectedGrid] = useState<GridSize>(5);
-  const [loadingAction, setLoadingAction] = useState<LoadingAction>(null);
+  const progress = useLevelProgress();
+  const completedCount = progress.completedLevels.length;
+  const progressPercent = Math.round(
+    (completedCount / TOTAL_CAMPAIGN_LEVELS) * 100
+  );
+  const nextLevelToPlay = progress.unlockedUpTo;
+  const nextGrid = getCampaignLevelGrid(nextLevelToPlay);
+  const nextPieceCount = nextGrid.cols * nextGrid.rows;
 
-  const launchProceduralGame = (fallbackNotice?: string) => {
-    startGameSession({
-      source: { kind: 'procedural' },
-      gridSize: selectedGrid,
-      fallbackNotice,
-    });
+  const handleOpenLevels = () => {
+    router.push('/levels');
+  };
+
+  const handleQuickContinueLevel = () => {
+    startCampaignLevel(nextLevelToPlay);
     router.push('/game');
   };
 
-  const handleGalleryPress = async () => {
-    if (loadingAction) return;
-    setLoadingAction('gallery');
-    try {
-      const outcome = await pickImageFromGallery();
-      if (outcome.status === 'success') {
-        startGameSession({
-          source: { kind: 'image', uri: outcome.uri },
-          gridSize: selectedGrid,
-        });
-        router.push('/game');
-      } else if (
-        outcome.status === 'permission-denied' ||
-        outcome.status === 'error'
-      ) {
-        launchProceduralGame(outcome.message);
-      }
-    } finally {
-      setLoadingAction(null);
-    }
-  };
-
-  const handleCameraPress = async () => {
-    if (loadingAction) return;
-    setLoadingAction('camera');
-    try {
-      const outcome = await captureImageWithCamera();
-      if (outcome.status === 'success') {
-        startGameSession({
-          source: { kind: 'image', uri: outcome.uri },
-          gridSize: selectedGrid,
-        });
-        router.push('/game');
-      } else if (
-        outcome.status === 'permission-denied' ||
-        outcome.status === 'error'
-      ) {
-        launchProceduralGame(outcome.message);
-      }
-    } finally {
-      setLoadingAction(null);
-    }
-  };
-
-  const handleQuickTestPress = () => {
-    if (loadingAction) return;
-    launchProceduralGame();
+  const handleOpenCustom = () => {
+    router.push('/custom');
   };
 
   return (
@@ -87,7 +37,7 @@ export default function HomeScreen() {
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
       >
-        {/* Kodla üretilmiş minimal logo */}
+        {/* Kodla çizilmiş minimal logo */}
         <View style={styles.hero}>
           <View style={styles.logoGrid}>
             <View style={[styles.logoCell, { backgroundColor: '#38BDF8' }]} />
@@ -97,154 +47,125 @@ export default function HomeScreen() {
           </View>
           <Text style={styles.title}>Puzzle Shot</Text>
           <Text style={styles.subtitle}>
-            Fotoğrafını veya hazır renkli ızgarayı seç, parçaları sürükleyip
-            manyetik olarak birleştir.
+            Klasik birbirine geçmeli Jigsaw deneyimi: 100 seviyelik serüvene
+            atıl veya kendi fotoğrafınla özgürce oyna.
           </Text>
         </View>
 
-        {/* 1. Zorluk Seçimi */}
-        <View style={styles.section}>
-          <View style={styles.sectionHeader}>
-            <Text style={styles.sectionTitle}>1. Zorluk Seviyesi</Text>
-            <Text style={styles.sectionHint}>Maks. 10×10 (100 parça)</Text>
-          </View>
+        {/* İki Ana Oyun Modu */}
+        <View style={styles.modesContainer}>
+          {/* 1. Seviyeler (Campaign Mode) */}
+          <Pressable
+            onPress={handleOpenLevels}
+            style={({ pressed }) => [
+              styles.modeCard,
+              styles.campaignCard,
+              pressed && styles.pressed,
+            ]}
+            accessibilityRole="button"
+            accessibilityLabel="Seviyeler modunu aç"
+          >
+            <View style={styles.cardTopRow}>
+              <View style={[styles.modeIconBox, styles.campaignIconBox]}>
+                <Ionicons name="map" size={26} color="#0F172A" />
+              </View>
+              <View style={styles.badgeRow}>
+                <View style={styles.campaignTag}>
+                  <Text style={styles.campaignTagText}>
+                    {nextGrid.cols}×{nextGrid.rows} · {nextPieceCount} Parça
+                  </Text>
+                </View>
+                <Ionicons name="chevron-forward" size={20} color="#0F172A" />
+              </View>
+            </View>
 
-          <View style={styles.difficultyList}>
-            {DIFFICULTY_OPTIONS.map((option) => {
-              const isSelected = option.size === selectedGrid;
-              return (
-                <Pressable
-                  key={option.size}
-                  onPress={() => setSelectedGrid(option.size)}
-                  style={({ pressed }) => [
-                    styles.difficultyCard,
-                    isSelected && {
-                      borderColor: option.accentColor,
-                      backgroundColor: 'rgba(30, 41, 59, 0.95)',
-                    },
-                    pressed && styles.pressed,
+            <View style={styles.cardBody}>
+              <Text style={styles.campaignTitle}>Seviyeler (Campaign Mode)</Text>
+              <Text style={styles.campaignSubtitle}>
+                1&apos;den 100&apos;e kadar kademeli dikey yapboz haritası.
+                Seviye tamamladıkça yenileri açılır.
+              </Text>
+            </View>
+
+            <View style={styles.progressSection}>
+              <View style={styles.progressLabelRow}>
+                <Text style={styles.campaignProgressText}>
+                  {completedCount} / {TOTAL_CAMPAIGN_LEVELS} Tamamlandı
+                </Text>
+                <Text style={styles.campaignProgressPercent}>
+                  %{progressPercent}
+                </Text>
+              </View>
+              <View style={styles.campaignTrack}>
+                <View
+                  style={[
+                    styles.campaignFill,
+                    { width: `${progressPercent}%` },
                   ]}
-                  accessibilityRole="radio"
-                  accessibilityState={{ selected: isSelected }}
-                >
-                  <View style={styles.difficultyLeft}>
-                    <View
-                      style={[
-                        styles.gridBadge,
-                        {
-                          backgroundColor: isSelected
-                            ? option.accentColor
-                            : '#334155',
-                        },
-                      ]}
-                    >
-                      <Text
-                        style={[
-                          styles.gridBadgeText,
-                          isSelected && styles.gridBadgeTextSelected,
-                        ]}
-                      >
-                        {option.size}×{option.size}
-                      </Text>
-                    </View>
-                    <View style={styles.difficultyMeta}>
-                      <Text style={styles.difficultyLabel}>{option.label}</Text>
-                      <Text style={styles.difficultyDesc}>
-                        {option.description}
-                      </Text>
-                    </View>
-                  </View>
+                />
+              </View>
+            </View>
 
-                  <View style={styles.pieceCountPill}>
-                    <Text style={styles.pieceCountText}>
-                      {option.pieceCount} Parça
-                    </Text>
-                  </View>
-                </Pressable>
-              );
-            })}
-          </View>
-        </View>
-
-        {/* 2. Görsel Kaynağı */}
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>2. Görsel Seç ve Başla</Text>
-
-          <View style={styles.sourceButtons}>
             <Pressable
-              onPress={handleGalleryPress}
-              disabled={loadingAction !== null}
+              onPress={handleQuickContinueLevel}
               style={({ pressed }) => [
-                styles.actionCard,
-                styles.primaryAction,
+                styles.continueChip,
                 pressed && styles.pressed,
               ]}
             >
-              <View style={[styles.actionIconBox, styles.galleryIconBox]}>
-                {loadingAction === 'gallery' ? (
-                  <ActivityIndicator color="#0F172A" />
-                ) : (
-                  <Ionicons name="images" size={24} color="#0F172A" />
-                )}
-              </View>
-              <View style={styles.actionTextGroup}>
-                <Text style={styles.primaryActionTitle}>Galeriden Seç</Text>
-                <Text style={styles.primaryActionSubtitle}>
-                  Fotoğrafın 1:1 kare kırpılır ve {selectedGrid}×{selectedGrid}{' '}
-                  bölünür
-                </Text>
-              </View>
-              <Ionicons name="chevron-forward" size={20} color="#0F172A" />
+              <Ionicons name="play" size={15} color="#38BDF8" />
+              <Text style={styles.continueChipText}>
+                Seviye {nextLevelToPlay}&apos;i Hemen Oyna
+              </Text>
             </Pressable>
+          </Pressable>
 
-            <Pressable
-              onPress={handleCameraPress}
-              disabled={loadingAction !== null}
-              style={({ pressed }) => [
-                styles.actionCard,
-                styles.secondaryAction,
-                pressed && styles.pressed,
-              ]}
-            >
-              <View style={[styles.actionIconBox, styles.cameraIconBox]}>
-                {loadingAction === 'camera' ? (
-                  <ActivityIndicator color="#F8FAFC" />
-                ) : (
-                  <Ionicons name="camera" size={24} color="#F8FAFC" />
-                )}
+          {/* 2. Serbest Mod (Custom Puzzle) */}
+          <Pressable
+            onPress={handleOpenCustom}
+            style={({ pressed }) => [
+              styles.modeCard,
+              styles.customCard,
+              pressed && styles.pressed,
+            ]}
+            accessibilityRole="button"
+            accessibilityLabel="Serbest modu aç"
+          >
+            <View style={styles.cardTopRow}>
+              <View style={[styles.modeIconBox, styles.customIconBox]}>
+                <Ionicons name="color-wand" size={26} color="#F8FAFC" />
               </View>
-              <View style={styles.actionTextGroup}>
-                <Text style={styles.secondaryActionTitle}>Kamerayla Çek</Text>
-                <Text style={styles.secondaryActionSubtitle}>
-                  Anlık kare çek ve hemen yapboza dönüştür
-                </Text>
+              <View style={styles.badgeRow}>
+                <View style={styles.customTag}>
+                  <Text style={styles.customTagText}>3×3 · 5×5 · 10×10</Text>
+                </View>
+                <Ionicons name="chevron-forward" size={20} color="#94A3B8" />
               </View>
-              <Ionicons name="chevron-forward" size={20} color="#94A3B8" />
-            </Pressable>
+            </View>
 
-            <Pressable
-              onPress={handleQuickTestPress}
-              disabled={loadingAction !== null}
-              style={({ pressed }) => [
-                styles.actionCard,
-                styles.quickTestAction,
-                pressed && styles.pressed,
-              ]}
-            >
-              <View style={[styles.actionIconBox, styles.quickTestIconBox]}>
-                <Ionicons name="grid" size={22} color="#FBBF24" />
+            <View style={styles.cardBody}>
+              <Text style={styles.customTitle}>Serbest Mod (Custom Puzzle)</Text>
+              <Text style={styles.customSubtitle}>
+                Galeriden fotoğraf seç, kamerayla anlık kare çek veya hazır
+                renkli ızgarayla zorluğunu kendin belirle.
+              </Text>
+            </View>
+
+            <View style={styles.customFeatureRow}>
+              <View style={styles.featurePill}>
+                <Ionicons name="images-outline" size={13} color="#CBD5E1" />
+                <Text style={styles.featurePillText}>Galeri</Text>
               </View>
-              <View style={styles.actionTextGroup}>
-                <Text style={styles.secondaryActionTitle}>
-                  Hızlı Test (Hazır Renkli Izgara)
-                </Text>
-                <Text style={styles.secondaryActionSubtitle}>
-                  İzin gerekmeden renk geçişli numaralı ızgarayla hemen başla
-                </Text>
+              <View style={styles.featurePill}>
+                <Ionicons name="camera-outline" size={13} color="#CBD5E1" />
+                <Text style={styles.featurePillText}>Kamera</Text>
               </View>
-              <Ionicons name="chevron-forward" size={20} color="#FBBF24" />
-            </Pressable>
-          </View>
+              <View style={styles.featurePill}>
+                <Ionicons name="grid-outline" size={13} color="#FBBF24" />
+                <Text style={styles.featurePillText}>Hızlı Test</Text>
+              </View>
+            </View>
+          </Pressable>
         </View>
       </ScrollView>
     </SafeAreaView>
@@ -258,186 +179,197 @@ const styles = StyleSheet.create({
   },
   scrollContent: {
     paddingHorizontal: 20,
-    paddingTop: 18,
-    paddingBottom: 32,
-    gap: 24,
+    paddingTop: 22,
+    paddingBottom: 36,
+    gap: 28,
   },
   hero: {
     alignItems: 'center',
     gap: 10,
   },
   logoGrid: {
-    width: 60,
-    height: 60,
+    width: 64,
+    height: 64,
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: 4,
-    padding: 4,
-    borderRadius: 16,
+    padding: 5,
+    borderRadius: 18,
     backgroundColor: '#1E293B',
     borderWidth: 1,
     borderColor: '#334155',
   },
   logoCell: {
-    width: 23,
-    height: 23,
+    width: 24,
+    height: 24,
     borderRadius: 6,
   },
   title: {
     color: '#F8FAFC',
-    fontSize: 30,
+    fontSize: 32,
     fontWeight: '900',
-    letterSpacing: -0.5,
+    letterSpacing: -0.6,
   },
   subtitle: {
     color: '#94A3B8',
     fontSize: 14,
     textAlign: 'center',
     lineHeight: 20,
-    maxWidth: 320,
+    maxWidth: 330,
   },
-  section: {
-    gap: 12,
+  modesContainer: {
+    gap: 16,
   },
-  sectionHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'baseline',
+  modeCard: {
+    borderRadius: 22,
+    padding: 18,
+    gap: 14,
   },
-  sectionTitle: {
-    color: '#F1F5F9',
-    fontSize: 16,
-    fontWeight: '800',
+  campaignCard: {
+    backgroundColor: '#38BDF8',
   },
-  sectionHint: {
-    color: '#64748B',
-    fontSize: 12,
-    fontWeight: '600',
-  },
-  difficultyList: {
-    gap: 10,
-  },
-  difficultyCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
+  customCard: {
     backgroundColor: '#1E293B',
-    borderRadius: 16,
-    padding: 12,
     borderWidth: 1.5,
     borderColor: '#334155',
   },
-  difficultyLeft: {
+  cardTopRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
-    flex: 1,
+    justifyContent: 'space-between',
   },
-  gridBadge: {
-    width: 52,
-    height: 44,
-    borderRadius: 12,
+  modeIconBox: {
+    width: 50,
+    height: 50,
+    borderRadius: 15,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  gridBadgeText: {
-    color: '#E2E8F0',
-    fontSize: 13,
-    fontWeight: '800',
+  campaignIconBox: {
+    backgroundColor: 'rgba(15, 23, 42, 0.14)',
   },
-  gridBadgeTextSelected: {
+  customIconBox: {
+    backgroundColor: '#6366F1',
+  },
+  badgeRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  campaignTag: {
+    backgroundColor: 'rgba(15, 23, 42, 0.14)',
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 999,
+  },
+  campaignTagText: {
     color: '#0F172A',
-  },
-  difficultyMeta: {
-    flex: 1,
-    gap: 2,
-  },
-  difficultyLabel: {
-    color: '#F8FAFC',
-    fontSize: 15,
+    fontSize: 11,
     fontWeight: '800',
   },
-  difficultyDesc: {
-    color: '#94A3B8',
-    fontSize: 12,
-  },
-  pieceCountPill: {
+  customTag: {
     backgroundColor: '#0F172A',
     paddingHorizontal: 10,
-    paddingVertical: 5,
+    paddingVertical: 4,
     borderRadius: 999,
     borderWidth: 1,
     borderColor: '#334155',
   },
-  pieceCountText: {
+  customTagText: {
     color: '#CBD5E1',
     fontSize: 11,
     fontWeight: '700',
   },
-  sourceButtons: {
-    gap: 12,
+  cardBody: {
+    gap: 4,
   },
-  actionCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    padding: 14,
-    borderRadius: 18,
-    gap: 14,
-  },
-  primaryAction: {
-    backgroundColor: '#38BDF8',
-  },
-  secondaryAction: {
-    backgroundColor: '#1E293B',
-    borderWidth: 1.5,
-    borderColor: '#334155',
-  },
-  quickTestAction: {
-    backgroundColor: '#1E293B',
-    borderWidth: 1.5,
-    borderColor: 'rgba(251, 191, 36, 0.45)',
-  },
-  actionIconBox: {
-    width: 46,
-    height: 46,
-    borderRadius: 14,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  galleryIconBox: {
-    backgroundColor: 'rgba(15, 23, 42, 0.14)',
-  },
-  cameraIconBox: {
-    backgroundColor: '#6366F1',
-  },
-  quickTestIconBox: {
-    backgroundColor: 'rgba(251, 191, 36, 0.15)',
-  },
-  actionTextGroup: {
-    flex: 1,
-    gap: 2,
-  },
-  primaryActionTitle: {
+  campaignTitle: {
     color: '#0F172A',
-    fontSize: 16,
-    fontWeight: '800',
+    fontSize: 20,
+    fontWeight: '900',
   },
-  primaryActionSubtitle: {
+  campaignSubtitle: {
     color: '#0C4A6E',
-    fontSize: 12,
+    fontSize: 13,
+    lineHeight: 18,
     fontWeight: '600',
   },
-  secondaryActionTitle: {
-    color: '#F8FAFC',
-    fontSize: 15,
+  progressSection: {
+    gap: 6,
+  },
+  progressLabelRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  campaignProgressText: {
+    color: '#0F172A',
+    fontSize: 12,
     fontWeight: '800',
   },
-  secondaryActionSubtitle: {
-    color: '#94A3B8',
+  campaignProgressPercent: {
+    color: '#0C4A6E',
     fontSize: 12,
+    fontWeight: '800',
+  },
+  campaignTrack: {
+    height: 6,
+    borderRadius: 999,
+    backgroundColor: 'rgba(15, 23, 42, 0.18)',
+    overflow: 'hidden',
+  },
+  campaignFill: {
+    height: '100%',
+    borderRadius: 999,
+    backgroundColor: '#0F172A',
+  },
+  continueChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    backgroundColor: '#0F172A',
+    paddingVertical: 11,
+    borderRadius: 14,
+  },
+  continueChipText: {
+    color: '#F8FAFC',
+    fontSize: 13,
+    fontWeight: '800',
+  },
+  customTitle: {
+    color: '#F8FAFC',
+    fontSize: 20,
+    fontWeight: '900',
+  },
+  customSubtitle: {
+    color: '#94A3B8',
+    fontSize: 13,
+    lineHeight: 18,
+  },
+  customFeatureRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  featurePill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: '#0F172A',
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: '#334155',
+  },
+  featurePillText: {
+    color: '#CBD5E1',
+    fontSize: 11,
+    fontWeight: '700',
   },
   pressed: {
-    opacity: 0.85,
+    opacity: 0.86,
     transform: [{ scale: 0.985 }],
   },
 });

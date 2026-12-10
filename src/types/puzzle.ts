@@ -1,4 +1,22 @@
+import type { ImageRequireSource } from 'react-native';
+
+export type GameMode = 'campaign' | 'custom';
+
 export type GridSize = 3 | 5 | 10;
+
+export interface GridDimensions {
+  readonly cols: number;
+  readonly rows: number;
+}
+
+/**
+ * Seviye Modu (Campaign) sabit ızgara yapısı:
+ * Enlem 3 (3 sütun / yatay) × Boylam 6 (6 satır / dikey) = 18 parça (1:2 dikey oran).
+ */
+export const CAMPAIGN_GRID: GridDimensions = {
+  cols: 3,
+  rows: 6,
+} as const;
 
 /**
  * Klasik yapboz kenar tipi:
@@ -48,8 +66,9 @@ export const DIFFICULTY_OPTIONS: readonly DifficultyOption[] = [
 ] as const;
 
 export type PuzzleSource =
-  | { kind: 'procedural' }
-  | { kind: 'image'; uri: string };
+  | { kind: 'procedural'; seed?: number }
+  | { kind: 'image'; uri: string }
+  | { kind: 'asset'; asset: ImageRequireSource };
 
 export interface PuzzlePiece {
   readonly id: string;
@@ -59,8 +78,30 @@ export interface PuzzlePiece {
   readonly edges: PieceEdges;
 }
 
+/**
+ * Tahta üzerinde serbestçe duran veya birbirine kenetlenmiş parça grubu.
+ * Gruptaki her (row, col) parçasının temel hücresi:
+ *   x = offsetX + col * tileSize
+ *   y = offsetY + row * tileSize
+ * koordinatında çizilir. offsetX === 0 && offsetY === 0 && isLocked === true
+ * olduğunda grup tahtanın doğru hedef çerçevesine kilitlenmiş olur.
+ */
+export interface BoardCluster {
+  readonly id: string;
+  readonly pieces: readonly PuzzlePiece[];
+  readonly offsetX: number;
+  readonly offsetY: number;
+  readonly isLocked: boolean;
+  readonly zOrder: number;
+}
+
 export interface BoardMetrics {
-  readonly boardSize: number;
+  readonly workspaceWidth: number;
+  readonly workspaceHeight: number;
+  readonly boardWidth: number;
+  readonly boardHeight: number;
+  readonly frameOriginX: number;
+  readonly frameOriginY: number;
   readonly tileSize: number;
   readonly pageX: number;
   readonly pageY: number;
@@ -81,8 +122,17 @@ export interface SnapResult {
 }
 
 export interface GameSession {
+  readonly mode: GameMode;
+  readonly levelId?: number;
+  readonly cols: number;
+  readonly rows: number;
   readonly source: PuzzleSource;
-  readonly gridSize: GridSize;
   readonly sessionId: number;
   readonly fallbackNotice?: string;
+}
+
+export interface LevelProgressState {
+  readonly unlockedUpTo: number;
+  readonly completedLevels: readonly number[];
+  readonly isHydrated: boolean;
 }

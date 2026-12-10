@@ -5,7 +5,7 @@ import Animated, {
   useAnimatedStyle,
   type SharedValue,
 } from 'react-native-reanimated';
-import type { GridSize, PuzzlePiece, PuzzleSource } from '../types/puzzle';
+import type { PuzzlePiece, PuzzleSource } from '../types/puzzle';
 import { getPaddedPieceCanvasMetrics } from '../utils/jigsawPath';
 import { JigsawPieceView } from './JigsawPieceView';
 
@@ -13,7 +13,8 @@ interface DragOverlayProps {
   piece: PuzzlePiece | null;
   source: PuzzleSource;
   skImage: SkImage | null;
-  gridSize: GridSize;
+  cols: number;
+  rows: number;
   tileSize: number;
   dragX: SharedValue<number>;
   dragY: SharedValue<number>;
@@ -29,7 +30,8 @@ const DragOverlayComponent: React.FC<DragOverlayProps> = ({
   piece,
   source,
   skImage,
-  gridSize,
+  cols,
+  rows,
   tileSize,
   dragX,
   dragY,
@@ -44,9 +46,6 @@ const DragOverlayComponent: React.FC<DragOverlayProps> = ({
       };
     }
 
-    // Temel ızgara karesini tahtanın mevcut zoom ölçeğindeki hedef hücre boyutuna eşle.
-    // JigsawPieceView simetrik %25 çıkıntı dolgusu kullandığından temel hücre merkezi
-    // çıkıntılardan bağımsız olarak her zaman (dragX, dragY) koordinatında kalır.
     const targetBaseTileVisualSize = Math.max(36, tileSize * boardScale.value);
     const visualScale = targetBaseTileVisualSize / BASE_DRAG_TILE_SIZE;
 
@@ -71,7 +70,8 @@ const DragOverlayComponent: React.FC<DragOverlayProps> = ({
           piece={piece}
           source={source}
           skImage={skImage}
-          gridSize={gridSize}
+          cols={cols}
+          rows={rows}
           baseTileSize={BASE_DRAG_TILE_SIZE}
           elevated
           highlighted

@@ -8,7 +8,7 @@ import {
 } from 'react-native-gesture-handler';
 import type { SharedValue } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
-import type { GridSize, PuzzlePiece, PuzzleSource } from '../types/puzzle';
+import type { PuzzlePiece, PuzzleSource } from '../types/puzzle';
 import { getPaddedPieceCanvasMetrics } from '../utils/jigsawPath';
 import { JigsawPieceView } from './JigsawPieceView';
 
@@ -26,7 +26,8 @@ interface PieceTrayProps {
   pieces: readonly PuzzlePiece[];
   source: PuzzleSource;
   skImage: SkImage | null;
-  gridSize: GridSize;
+  cols: number;
+  rows: number;
   draggingPieceId: string | null;
   dragX: SharedValue<number>;
   dragY: SharedValue<number>;
@@ -44,7 +45,8 @@ interface TrayPieceItemProps {
   piece: PuzzlePiece;
   source: PuzzleSource;
   skImage: SkImage | null;
-  gridSize: GridSize;
+  cols: number;
+  rows: number;
   isHidden: boolean;
   dragX: SharedValue<number>;
   dragY: SharedValue<number>;
@@ -63,7 +65,8 @@ const TrayPieceItem = React.memo<TrayPieceItemProps>(
     piece,
     source,
     skImage,
-    gridSize,
+    cols,
+    rows,
     isHidden,
     dragX,
     dragY,
@@ -72,7 +75,6 @@ const TrayPieceItem = React.memo<TrayPieceItemProps>(
     onDragEnd,
   }) => {
     const panGesture = usePanGesture({
-      // Yatay hareket havuzu kaydırır; dikey hareket parçayı havuzdan koparır.
       activeOffsetY: [-10, 10],
       failOffsetX: [-16, 16],
       onActivate: (event) => {
@@ -106,7 +108,8 @@ const TrayPieceItem = React.memo<TrayPieceItemProps>(
             piece={piece}
             source={source}
             skImage={skImage}
-            gridSize={gridSize}
+            cols={cols}
+            rows={rows}
             baseTileSize={TRAY_BASE_TILE_SIZE}
             elevated
           />
@@ -120,7 +123,8 @@ const PieceTrayComponent: React.FC<PieceTrayProps> = ({
   pieces,
   source,
   skImage,
-  gridSize,
+  cols,
+  rows,
   draggingPieceId,
   dragX,
   dragY,
@@ -134,7 +138,8 @@ const PieceTrayComponent: React.FC<PieceTrayProps> = ({
         piece={item}
         source={source}
         skImage={skImage}
-        gridSize={gridSize}
+        cols={cols}
+        rows={rows}
         isHidden={item.id === draggingPieceId}
         dragX={dragX}
         dragY={dragY}
@@ -146,7 +151,8 @@ const PieceTrayComponent: React.FC<PieceTrayProps> = ({
     [
       source,
       skImage,
-      gridSize,
+      cols,
+      rows,
       draggingPieceId,
       dragX,
       dragY,
@@ -180,7 +186,7 @@ const PieceTrayComponent: React.FC<PieceTrayProps> = ({
 
       {pieces.length === 0 ? (
         <View style={styles.emptyBox}>
-          <Text style={styles.emptyText}>Tüm parçalar yerleştirildi!</Text>
+          <Text style={styles.emptyText}>Tüm parçalar tahtada!</Text>
         </View>
       ) : (
         <FlatList

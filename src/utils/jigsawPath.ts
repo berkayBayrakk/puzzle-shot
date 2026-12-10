@@ -1,4 +1,4 @@
-import type { EdgeType, GridSize, PieceEdges } from '../types/puzzle';
+import type { EdgeType, PieceEdges } from '../types/puzzle';
 
 /**
  * Çıkıntıların (+1) temel ızgara karesinden taşma payı (tek yönde %25).
@@ -13,12 +13,6 @@ export const JIGSAW_TAB_DEPTH_RATIO = 0.22;
 export interface Point2D {
   readonly x: number;
   readonly y: number;
-}
-
-export interface CubicBezierSegment {
-  readonly cp1: Point2D;
-  readonly cp2: Point2D;
-  readonly end: Point2D;
 }
 
 export type JigsawPathCommand =
@@ -57,37 +51,38 @@ export const NORMALIZED_TAB_BEZIER_SEGMENTS: readonly [
 ] as const;
 
 /**
- * Seçilen NxN ızgara için kenar matrisini üretir:
+ * Seçilen cols × rows ızgara (kare N×N veya dikey 3×6) için kenar matrisini üretir:
  * - Dış sınır kenarları her zaman 0 (Flat).
  * - Komşu iki parçanın ortak kenarı her zaman birbirinin zıttıdır (+1 <-> -1).
  */
 export function generateEdgeMatrix(
-  gridSize: GridSize,
+  cols: number,
+  rows: number,
   rng: () => number = Math.random
 ): PieceEdges[][] {
   const randomNonZeroEdge = (): EdgeType => (rng() < 0.5 ? 1 : -1);
 
-  // horizontalEdges[r][c] = (r, c) parçasının ALT kenarı (0 <= r < N - 1)
+  // horizontalEdges[r][c] = (r, c) parçasının ALT kenarı (0 <= r < rows - 1)
   const horizontalEdges: EdgeType[][] = Array.from(
-    { length: gridSize - 1 },
-    () => Array.from({ length: gridSize }, randomNonZeroEdge)
+    { length: Math.max(0, rows - 1) },
+    () => Array.from({ length: cols }, randomNonZeroEdge)
   );
 
-  // verticalEdges[r][c] = (r, c) parçasının SAĞ kenarı (0 <= c < N - 1)
-  const verticalEdges: EdgeType[][] = Array.from({ length: gridSize }, () =>
-    Array.from({ length: gridSize - 1 }, randomNonZeroEdge)
+  // verticalEdges[r][c] = (r, c) parçasının SAĞ kenarı (0 <= c < cols - 1)
+  const verticalEdges: EdgeType[][] = Array.from({ length: rows }, () =>
+    Array.from({ length: Math.max(0, cols - 1) }, randomNonZeroEdge)
   );
 
-  const matrix: PieceEdges[][] = Array.from({ length: gridSize }, (_, row) =>
-    Array.from({ length: gridSize }, (_, col) => {
+  const matrix: PieceEdges[][] = Array.from({ length: rows }, (_, row) =>
+    Array.from({ length: cols }, (_, col) => {
       const top: EdgeType =
         row === 0 ? 0 : ((-horizontalEdges[row - 1][col]) as EdgeType);
       const bottom: EdgeType =
-        row === gridSize - 1 ? 0 : horizontalEdges[row][col];
+        row === rows - 1 ? 0 : horizontalEdges[row][col];
       const left: EdgeType =
         col === 0 ? 0 : ((-verticalEdges[row][col - 1]) as EdgeType);
       const right: EdgeType =
-        col === gridSize - 1 ? 0 : verticalEdges[row][col];
+        col === cols - 1 ? 0 : verticalEdges[row][col];
 
       return { top, right, bottom, left };
     })
@@ -101,7 +96,7 @@ export function generateEdgeMatrix(
  * Kübik Bezier komutlarına dönüştürür.
  *
  * Ekran koordinatlarında (+x sağ, +y aşağı) saat yönünde çizilen bir kenar için
- * dışa bakan birim normal vektör her zaman N_out = (dy / L, -dx / L) olur.
+ * dışa bakan normal vektör her zaman N_out = (dy, -dx) olur.
  */
 export function buildEdgeCommands(
   start: Point2D,
@@ -114,7 +109,6 @@ export function buildEdgeCommands(
 
   const dx = end.x - start.x;
   const dy = end.y - start.y;
-  // Saat yönü (CW) çevre için dışa doğru normal: (dy, -dx)
   const nx = dy * edgeType;
   const ny = -dx * edgeType;
 

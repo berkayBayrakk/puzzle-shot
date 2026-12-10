@@ -1,32 +1,34 @@
 import { Ionicons } from '@expo/vector-icons';
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { formatDuration } from '../utils/puzzleLogic';
 
 interface GameHudProps {
+  titleBadge?: string;
   placedCount: number;
   totalCount: number;
-  elapsedSeconds: number;
   showPreview: boolean;
   zoomLevel: number;
   onBack: () => void;
+  onHint: () => void;
   onTogglePreview: () => void;
   onResetZoom: () => void;
 }
 
 const GameHudComponent: React.FC<GameHudProps> = ({
+  titleBadge,
   placedCount,
   totalCount,
-  elapsedSeconds,
   showPreview,
   zoomLevel,
   onBack,
+  onHint,
   onTogglePreview,
   onResetZoom,
 }) => {
   const progressRatio = totalCount > 0 ? placedCount / totalCount : 0;
   const progressPercent = Math.round(progressRatio * 100);
   const isZoomed = zoomLevel > 1.05;
+  const canUseHint = placedCount < totalCount;
 
   return (
     <View style={styles.container}>
@@ -38,19 +40,20 @@ const GameHudComponent: React.FC<GameHudProps> = ({
             pressed && styles.buttonPressed,
           ]}
           accessibilityRole="button"
-          accessibilityLabel="Ana menüye dön"
+          accessibilityLabel="Geri dön"
         >
           <Ionicons name="chevron-back" size={22} color="#F8FAFC" />
         </Pressable>
 
         <View style={styles.centerStats}>
-          <Text style={styles.progressText}>
-            {placedCount} / {totalCount} Parça
-          </Text>
-          <View style={styles.timerBadge}>
-            <Ionicons name="time-outline" size={13} color="#94A3B8" />
-            <Text style={styles.timerText}>
-              {formatDuration(elapsedSeconds)}
+          <View style={styles.titleLine}>
+            {titleBadge ? (
+              <View style={styles.modePill}>
+                <Text style={styles.modePillText}>{titleBadge}</Text>
+              </View>
+            ) : null}
+            <Text style={styles.progressText}>
+              {placedCount} / {totalCount} Parça
             </Text>
           </View>
         </View>
@@ -71,6 +74,22 @@ const GameHudComponent: React.FC<GameHudProps> = ({
               </Text>
             </Pressable>
           )}
+
+          <Pressable
+            onPress={onHint}
+            disabled={!canUseHint}
+            style={({ pressed }) => [
+              styles.hintButton,
+              !canUseHint && styles.buttonDisabled,
+              pressed && canUseHint && styles.buttonPressed,
+            ]}
+            accessibilityRole="button"
+            accessibilityLabel="İpucu: rastgele bir parçayı yerleştir"
+            accessibilityState={{ disabled: !canUseHint }}
+          >
+            <Ionicons name="bulb" size={15} color="#FBBF24" />
+            <Text style={styles.hintLabel}>İpucu</Text>
+          </Pressable>
 
           <Pressable
             onPress={onTogglePreview}
@@ -139,23 +158,30 @@ const styles = StyleSheet.create({
   centerStats: {
     flex: 1,
     alignItems: 'center',
-    gap: 2,
+    gap: 3,
+  },
+  titleLine: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  modePill: {
+    backgroundColor: 'rgba(56, 189, 248, 0.16)',
+    borderWidth: 1,
+    borderColor: 'rgba(56, 189, 248, 0.4)',
+    paddingHorizontal: 7,
+    paddingVertical: 1.5,
+    borderRadius: 999,
+  },
+  modePillText: {
+    color: '#38BDF8',
+    fontSize: 11,
+    fontWeight: '800',
   },
   progressText: {
     color: '#F8FAFC',
-    fontSize: 15,
+    fontSize: 14,
     fontWeight: '800',
-  },
-  timerBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-  },
-  timerText: {
-    color: '#94A3B8',
-    fontSize: 12,
-    fontWeight: '600',
-    fontVariant: ['tabular-nums'],
   },
   rightActions: {
     flexDirection: 'row',
@@ -173,11 +199,30 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '700',
   },
+  hintButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 9,
+    paddingVertical: 8,
+    borderRadius: 12,
+    backgroundColor: 'rgba(251, 191, 36, 0.12)',
+    borderWidth: 1,
+    borderColor: 'rgba(251, 191, 36, 0.42)',
+  },
+  hintLabel: {
+    color: '#FDE68A',
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  buttonDisabled: {
+    opacity: 0.4,
+  },
   previewButton: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 5,
-    paddingHorizontal: 11,
+    gap: 4,
+    paddingHorizontal: 9,
     paddingVertical: 8,
     borderRadius: 12,
     backgroundColor: '#1E293B',

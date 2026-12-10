@@ -1,5 +1,5 @@
 import { Skia, type SkPath } from '@shopify/react-native-skia';
-import type { GridSize, PieceEdges, PuzzlePiece } from '../types/puzzle';
+import type { PieceEdges, PuzzlePiece } from '../types/puzzle';
 import {
   buildEdgeCommands,
   buildJigsawPieceCommands,
@@ -51,12 +51,13 @@ export function createSkiaPiecePath(
 }
 
 /**
- * Tüm tahtadaki iç yapboz kılavuz çizgilerini (tüm ortak kenarları birer kez çizerek)
- * tek bir birleşik Skia Path olarak üretir (10x10 modda tek GPU draw call).
+ * Dikdörtgen (cols × rows) veya kare tahtadaki tüm iç yapboz kılavuz çizgilerini
+ * (tüm ortak kenarları birer kez çizerek) tek bir birleşik Skia Path olarak üretir.
  */
 export function createSkiaBoardGuidePath(
   pieces: readonly PuzzlePiece[],
-  gridSize: GridSize,
+  cols: number,
+  rows: number,
   tileSize: number
 ): SkPath {
   const builder = Skia.PathBuilder.Make();
@@ -65,8 +66,8 @@ export function createSkiaBoardGuidePath(
     const x = piece.col * tileSize;
     const y = piece.row * tileSize;
 
-    // Her iç sınırı sadece bir kez çiz: sağ kenar (col < N-1) ve alt kenar (row < N-1)
-    if (piece.col < gridSize - 1) {
+    // Her iç sınırı sadece bir kez çiz: sağ kenar (col < cols - 1) ve alt kenar (row < rows - 1)
+    if (piece.col < cols - 1) {
       const tr = { x: x + tileSize, y };
       const br = { x: x + tileSize, y: y + tileSize };
       builder.moveTo(tr.x, tr.y);
@@ -76,7 +77,7 @@ export function createSkiaBoardGuidePath(
       );
     }
 
-    if (piece.row < gridSize - 1) {
+    if (piece.row < rows - 1) {
       const br = { x: x + tileSize, y: y + tileSize };
       const bl = { x, y: y + tileSize };
       builder.moveTo(br.x, br.y);

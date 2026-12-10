@@ -12,44 +12,62 @@ import {
   type SkPath,
 } from '@shopify/react-native-skia';
 import React from 'react';
-import type { GridSize, PuzzleSource } from '../types/puzzle';
+import type { PuzzleSource } from '../types/puzzle';
+
+const PROCEDURAL_PALETTES: readonly (readonly [string, string, string, string])[] = [
+  ['#F43F5E', '#F59E0B', '#10B981', '#6366F1'],
+  ['#0EA5E9', '#38BDF8', '#34D399', '#10B981'],
+  ['#8B5CF6', '#EC4899', '#F43F5E', '#FB923C'],
+  ['#F59E0B', '#EF4444', '#8B5CF6', '#3B82F6'],
+  ['#14B8A6', '#06B6D4', '#6366F1', '#A855F7'],
+  ['#EC4899', '#F97316', '#EAB308', '#22C55E'],
+  ['#2563EB', '#7C3AED', '#DB2777', '#F43F5E'],
+  ['#059669', '#0D9488', '#0284C7', '#4F46E5'],
+];
 
 interface SkiaProceduralArtworkProps {
   x: number;
   y: number;
-  size: number;
+  width: number;
+  height: number;
+  seed?: number;
 }
 
 /**
- * Hızlı Test modu için harici asset gerektirmeyen, tüm ızgara boyunca kesintisiz
- * akan 2D renk geçişli ve geometrik desenli Skia tabanlı arka plan çizimi.
- * Parça çıkıntıları (+1) komşu alana taştığında desen kesintisiz devam eder.
+ * Harici asset olmadan (Hızlı Test veya görseli henüz yüklenmemiş seviyeler için)
+ * dikdörtgen (3×6) ve kare (N×N) tahta boyunca kesintisiz akan 2D renk geçişli
+ * ve geometrik halkalı Skia arka plan çizimi.
  */
 export const SkiaProceduralArtwork: React.FC<SkiaProceduralArtworkProps> =
-  React.memo(({ x, y, size }) => {
-    const cx = x + size / 2;
-    const cy = y + size / 2;
+  React.memo(({ x, y, width, height, seed = 0 }) => {
+    const safeSeed = Math.max(0, Math.floor(seed));
+    const palette =
+      PROCEDURAL_PALETTES[safeSeed % PROCEDURAL_PALETTES.length];
+    const minDim = Math.min(width, height);
+    const ringShiftY = ((safeSeed % 5) - 2) * height * 0.08;
+    const cx = x + width / 2;
+    const cy = y + height / 2 + ringShiftY;
 
     return (
       <Group>
-        {/* Yatay gökkuşağı renk geçişi */}
-        <Rect x={x} y={y} width={size} height={size}>
+        {/* Ana çapraz çok renkli geçiş */}
+        <Rect x={x} y={y} width={width} height={height}>
           <LinearGradient
             start={vec(x, y)}
-            end={vec(x + size, y + size * 0.35)}
-            colors={['#F43F5E', '#F59E0B', '#10B981', '#0EA5E9', '#8B5CF6']}
+            end={vec(x + width, y + height)}
+            colors={[...palette]}
           />
         </Rect>
 
-        {/* Dikey derinlik/ışık geçişi (2D renk haritası) */}
-        <Rect x={x} y={y} width={size} height={size}>
+        {/* Dikey ışık/derinlik katmanı */}
+        <Rect x={x} y={y} width={width} height={height}>
           <LinearGradient
             start={vec(x, y)}
-            end={vec(x, y + size)}
+            end={vec(x, y + height)}
             colors={[
-              'rgba(15, 23, 42, 0.34)',
-              'rgba(255, 255, 255, 0.05)',
-              'rgba(255, 255, 255, 0.28)',
+              'rgba(15, 23, 42, 0.30)',
+              'rgba(255, 255, 255, 0.06)',
+              'rgba(15, 23, 42, 0.24)',
             ]}
           />
         </Rect>
@@ -58,37 +76,37 @@ export const SkiaProceduralArtwork: React.FC<SkiaProceduralArtworkProps> =
         <Circle
           cx={cx}
           cy={cy}
-          r={size * 0.42}
+          r={minDim * 0.44}
           style="stroke"
-          strokeWidth={Math.max(2, size * 0.022)}
+          strokeWidth={Math.max(2, minDim * 0.025)}
           color="rgba(255, 255, 255, 0.30)"
         />
         <Circle
           cx={cx}
           cy={cy}
-          r={size * 0.26}
+          r={minDim * 0.27}
           style="stroke"
-          strokeWidth={Math.max(2, size * 0.026)}
+          strokeWidth={Math.max(2, minDim * 0.028)}
           color="rgba(15, 23, 42, 0.26)"
         />
         <Circle
           cx={cx}
           cy={cy}
-          r={size * 0.11}
+          r={minDim * 0.12}
           color="rgba(255, 255, 255, 0.34)"
         />
 
         {/* Çapraz geometrik yön çizgileri */}
         <Line
           p1={vec(x, y)}
-          p2={vec(x + size, y + size)}
-          strokeWidth={Math.max(1.5, size * 0.015)}
+          p2={vec(x + width, y + height)}
+          strokeWidth={Math.max(1.5, minDim * 0.016)}
           color="rgba(255, 255, 255, 0.24)"
         />
         <Line
-          p1={vec(x + size, y)}
-          p2={vec(x, y + size)}
-          strokeWidth={Math.max(1.5, size * 0.015)}
+          p1={vec(x + width, y)}
+          p2={vec(x, y + height)}
+          strokeWidth={Math.max(1.5, minDim * 0.016)}
           color="rgba(15, 23, 42, 0.20)"
         />
       </Group>
@@ -101,7 +119,8 @@ interface SkiaJigsawPieceNodeProps {
   skImage: SkImage | null;
   row: number;
   col: number;
-  gridSize: GridSize;
+  cols: number;
+  rows: number;
   tileSize: number;
   originX: number;
   originY: number;
@@ -111,8 +130,8 @@ interface SkiaJigsawPieceNodeProps {
 
 /**
  * Tek bir klasik yapboz parçasını Skia Canvas içinde:
- * 1) Kübik Bezier Skia Path ile kırparak (clip) fotoğrafı veya prosedürel deseni çizer,
- * 2) Parça derinliği için ince iç gölge (inner shadow) ve kenar vurgusu (stroke) ekler.
+ * 1) Kübik Bezier Skia Path ile kırparak (clip) görseli (fotoğraf/level asset veya prosedürel desen) çizer,
+ * 2) Parça derinliği için ince iç gölge (inner shadow) ve net kenar çizgisi (stroke) ekler.
  */
 export const SkiaJigsawPieceNode: React.FC<SkiaJigsawPieceNodeProps> =
   React.memo(
@@ -122,17 +141,21 @@ export const SkiaJigsawPieceNode: React.FC<SkiaJigsawPieceNodeProps> =
       skImage,
       row,
       col,
-      gridSize,
+      cols,
+      rows,
       tileSize,
       originX,
       originY,
       highlighted = false,
       elevated = false,
     }) => {
-      const fullSize = tileSize * gridSize;
+      const fullWidth = tileSize * cols;
+      const fullHeight = tileSize * rows;
       const artX = originX - col * tileSize;
       const artY = originY - row * tileSize;
       const strokeWidth = Math.max(0.85, Math.min(2, tileSize * 0.026));
+      const useBitmap =
+        (source.kind === 'image' || source.kind === 'asset') && skImage !== null;
 
       return (
         <Group>
@@ -151,20 +174,26 @@ export const SkiaJigsawPieceNode: React.FC<SkiaJigsawPieceNodeProps> =
 
           {/* Kilitli Skia Path maskesi (clipPath) */}
           <Group clip={path}>
-            {source.kind === 'image' && skImage ? (
+            {useBitmap ? (
               <SkiaImage
                 image={skImage}
                 x={artX}
                 y={artY}
-                width={fullSize}
-                height={fullSize}
+                width={fullWidth}
+                height={fullHeight}
                 fit="cover"
               />
             ) : (
-              <SkiaProceduralArtwork x={artX} y={artY} size={fullSize} />
+              <SkiaProceduralArtwork
+                x={artX}
+                y={artY}
+                width={fullWidth}
+                height={fullHeight}
+                seed={source.kind === 'procedural' ? source.seed : 0}
+              />
             )}
 
-            {/* Klasik karton/ahşap yapboz derinliği için ince iç gölge ve üst ışık */}
+            {/* Klasik yapboz derinliği için ince iç gölge ve üst ışık */}
             <Path path={path} color="#000000">
               <Shadow
                 dx={1.2}

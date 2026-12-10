@@ -1,7 +1,7 @@
 import { Canvas, type SkImage } from '@shopify/react-native-skia';
 import React, { useMemo } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import type { GridSize, PuzzlePiece, PuzzleSource } from '../types/puzzle';
+import type { PuzzlePiece, PuzzleSource } from '../types/puzzle';
 import { getPaddedPieceCanvasMetrics } from '../utils/jigsawPath';
 import { createSkiaPiecePath } from '../utils/skiaJigsawPath';
 import { SkiaJigsawPieceNode } from './SkiaJigsawArtwork';
@@ -10,7 +10,8 @@ export interface JigsawPieceViewProps {
   piece: PuzzlePiece;
   source: PuzzleSource;
   skImage: SkImage | null;
-  gridSize: GridSize;
+  cols: number;
+  rows: number;
   baseTileSize: number;
   elevated?: boolean;
   highlighted?: boolean;
@@ -24,7 +25,8 @@ const JigsawPieceViewComponent: React.FC<JigsawPieceViewProps> = ({
   piece,
   source,
   skImage,
-  gridSize,
+  cols,
+  rows,
   baseTileSize,
   elevated = true,
   highlighted = false,
@@ -53,7 +55,8 @@ const JigsawPieceViewComponent: React.FC<JigsawPieceViewProps> = ({
           skImage={skImage}
           row={piece.row}
           col={piece.col}
-          gridSize={gridSize}
+          cols={cols}
+          rows={rows}
           tileSize={baseTileSize}
           originX={pad}
           originY={pad}
