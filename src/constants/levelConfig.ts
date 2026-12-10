@@ -52,7 +52,7 @@ export const CAMPAIGN_LEVEL_GRIDS: Record<
   Record<number, CampaignLevelConfig>
 > = {
   1: {
-    1: { cols: 3, rows: 6, point: 1 },
+    1: { cols: 1, rows: 1, point: 1 },
     2: { cols: 3, rows: 6, point: 1 },
     3: { cols: 3, rows: 6, point: 1 },
     4: { cols: 3, rows: 6, point: 1 },

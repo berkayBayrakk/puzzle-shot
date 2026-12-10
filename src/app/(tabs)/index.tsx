@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
-import React from 'react';
+import React, { useState } from 'react';
 import {
   Alert,
   Pressable,
@@ -10,6 +10,10 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import {
+  StarBalanceButton,
+  WatchAdRewardModal,
+} from '../../components/WatchAdRewardModal';
 import {
   CAMPAIGN_THEMES,
   getThemeLevelCount,
@@ -21,11 +25,14 @@ import {
   unlockCampaignTheme,
   useLevelProgress,
 } from '../../state/levelProgressStore';
+import { useSubscription } from '../../state/subscriptionStore';
 import { useTheme } from '../../state/themeStore';
 
 export default function CampaignTabScreen() {
   const { colors } = useTheme();
   const progress = useLevelProgress();
+  const { isPro } = useSubscription();
+  const [showWatchAdModal, setShowWatchAdModal] = useState(false);
 
   const navigateToTheme = (themeId: number) => {
     router.push({
@@ -35,7 +42,7 @@ export default function CampaignTabScreen() {
   };
 
   const handlePressTheme = (theme: CampaignThemeMeta) => {
-    if (isThemeUnlocked(progress, theme.id)) {
+    if (isPro || isThemeUnlocked(progress, theme.id)) {
       navigateToTheme(theme.id);
       return;
     }
@@ -98,21 +105,10 @@ export default function CampaignTabScreen() {
           <Text style={[styles.title, { color: colors.textPrimary }]}>
             Campaign
           </Text>
-          <View
-            style={[
-              styles.starPill,
-              {
-                backgroundColor: colors.warningSoftBg,
-                borderColor: colors.warningSoftBorder,
-              },
-            ]}
-            accessibilityLabel={`${progress.points} yıldız`}
-          >
-            <Ionicons name="star" size={15} color={colors.warning} />
-            <Text style={[styles.starPillText, { color: colors.warningText }]}>
-              {progress.points}
-            </Text>
-          </View>
+          <StarBalanceButton
+            points={progress.points}
+            onPress={() => setShowWatchAdModal(true)}
+          />
         </View>
       </View>
 
@@ -122,7 +118,7 @@ export default function CampaignTabScreen() {
         showsVerticalScrollIndicator={false}
       >
         {CAMPAIGN_THEMES.map((theme) => {
-          const unlocked = isThemeUnlocked(progress, theme.id);
+          const unlocked = isPro || isThemeUnlocked(progress, theme.id);
           const themeProgress = getThemeProgress(progress, theme.id);
           const levelCount = getThemeLevelCount(theme.id);
           const completedCount = themeProgress.completedLevels.length;
@@ -272,6 +268,11 @@ export default function CampaignTabScreen() {
           );
         })}
       </ScrollView>
+
+      <WatchAdRewardModal
+        visible={showWatchAdModal}
+        onClose={() => setShowWatchAdModal(false)}
+      />
     </SafeAreaView>
   );
 }

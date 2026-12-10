@@ -8,7 +8,7 @@ import {
 } from '../constants/levelConfig';
 import type { LevelProgressState, ThemeProgress } from '../types/puzzle';
 
-const STORAGE_KEY = 'puzzle_shot_campaign_progress_v3';
+const STORAGE_KEY = 'puzzle_shot_campaign_progress_v4';
 
 interface PersistedCampaignData {
   points: number;
@@ -34,7 +34,7 @@ function getDefaultUnlockedThemeIds(): number[] {
 }
 
 let progressState: LevelProgressState = {
-  points: 0,
+  points: 10,
   unlockedThemes: getDefaultUnlockedThemeIds(),
   byTheme: createInitialByTheme(),
   isHydrated: false,
@@ -282,6 +282,21 @@ export function spendPoints(cost: number): boolean {
   emitChange();
   void persistProgress(progressState);
   return true;
+}
+
+/**
+ * Ödüllü reklam izleme gibi kaynaklardan oyuncuya yıldız ekler ve kalıcı kaydeder.
+ */
+export function addPoints(amount: number): number {
+  const safeAmount = Math.max(0, Math.floor(amount));
+  if (safeAmount === 0) return progressState.points;
+  progressState = {
+    ...progressState,
+    points: progressState.points + safeAmount,
+  };
+  emitChange();
+  void persistProgress(progressState);
+  return progressState.points;
 }
 
 export function useLevelProgress(): LevelProgressState {

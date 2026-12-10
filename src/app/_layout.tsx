@@ -4,7 +4,9 @@ import React, { useEffect } from 'react';
 import { StyleSheet } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { initializeAdMob } from '../services/adMob';
 import { hydrateLevelProgress } from '../state/levelProgressStore';
+import { initializeSubscription } from '../state/subscriptionStore';
 import { hydrateThemeMode, useTheme } from '../state/themeStore';
 
 export default function RootLayout() {
@@ -13,6 +15,8 @@ export default function RootLayout() {
   useEffect(() => {
     void hydrateLevelProgress();
     void hydrateThemeMode();
+    void initializeSubscription();
+    void initializeAdMob();
   }, []);
 
   return (

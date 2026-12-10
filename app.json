@@ -30,6 +30,13 @@
           "photosPermission": "Puzzle Shot, yapboz oluşturmak için fotoğraf galerinize erişim ister.",
           "cameraPermission": "Puzzle Shot, yapboz için fotoğraf çekmek üzere kameranıza erişim ister."
         }
+      ],
+      [
+        "react-native-google-mobile-ads",
+        {
+          "androidAppId": "ca-app-pub-3940256099942544~3347511713",
+          "iosAppId": "ca-app-pub-3940256099942544~1458002511"
+        }
       ]
     ]
   }

@@ -22,14 +22,20 @@ import {
   useSafeAreaInsets,
 } from 'react-native-safe-area-context';
 import { DragOverlay } from '../components/DragOverlay';
+import { GAME_BANNER_HEIGHT, GameAdBanner } from '../components/GameAdBanner';
 import { GameHud } from '../components/GameHud';
 import { PieceTray } from '../components/PieceTray';
 import { PuzzleBoard } from '../components/PuzzleBoard';
 import { VictoryModal } from '../components/VictoryModal';
+import { IN_LEVEL_AD_INTERVAL_MS } from '../constants/adConfig';
 import {
   getCampaignThemeById,
   getThemeLevelCount,
 } from '../constants/levelConfig';
+import {
+  preloadFullScreenAd,
+  showFullScreenAd,
+} from '../services/adMob';
 import {
   clearFallbackNotice,
   restartCurrentSession,
@@ -37,6 +43,7 @@ import {
   useGameSession,
 } from '../state/gameStore';
 import { recordLevelCompletion } from '../state/levelProgressStore';
+import { useSubscription } from '../state/subscriptionStore';
 import { useTheme } from '../state/themeStore';
 import type { BoardCluster, BoardMetrics, PuzzlePiece } from '../types/puzzle';
 import {
@@ -54,6 +61,7 @@ import {
 export default function GameScreen() {
   const session = useGameSession();
   const { colors } = useTheme();
+  const { isPro } = useSubscription();
   const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
 
@@ -72,8 +80,9 @@ export default function GameScreen() {
   const { workspaceWidth, workspaceHeight, boardWidth, boardHeight, tileSize } =
     useMemo(() => {
       const wsWidth = Math.floor(Math.max(260, width - 12));
+      const bannerReserve = isPro ? 0 : GAME_BANNER_HEIGHT;
       const availableHeight = Math.floor(
-        Math.max(240, height - insets.top - insets.bottom - 224)
+        Math.max(220, height - insets.top - insets.bottom - 224 - bannerReserve)
       );
       const board = computeResponsiveBoardSize(
         session.cols,
@@ -88,7 +97,15 @@ export default function GameScreen() {
         boardHeight: board.boardHeight,
         tileSize: board.tileSize,
       };
-    }, [session.cols, session.rows, width, height, insets.top, insets.bottom]);
+    }, [
+      session.cols,
+      session.rows,
+      width,
+      height,
+      insets.top,
+      insets.bottom,
+      isPro,
+    ]);
 
   const frameOriginX = (workspaceWidth - boardWidth) / 2;
   const frameOriginY = (workspaceHeight - boardHeight) / 2;
@@ -110,9 +127,11 @@ export default function GameScreen() {
   const [zoomLevel, setZoomLevel] = useState(1);
   const [attempts, setAttempts] = useState(0);
   const [earnedPoints, setEarnedPoints] = useState(0);
+  const [showVictoryModal, setShowVictoryModal] = useState(false);
 
   const boardMetricsRef = useRef<BoardMetrics | null>(null);
   const recordedCompletionSessionRef = useRef<number | null>(null);
+  const completionAdSessionRef = useRef<number | null>(null);
   const zOrderCounterRef = useRef(1);
 
   // UI-thread Reanimated SharedValue'ları (60fps+ sürükleme ve pinch/pan)
@@ -153,6 +172,7 @@ export default function GameScreen() {
     setZoomLevel(1);
     setAttempts(0);
     setEarnedPoints(0);
+    setShowVictoryModal(false);
     zOrderCounterRef.current = 1;
 
     boardScale.value = 1;
@@ -168,6 +188,31 @@ export default function GameScreen() {
     boardTranslateY,
     isDragging,
   ]);
+
+  // Level ekranına girildiğinde tam ekran reklamı önceden yükle
+  useEffect(() => {
+    preloadFullScreenAd();
+  }, [session.sessionId]);
+
+  // Level içindeyken her 5 dakikada bir tam ekran reklam göster (Pro abonelerde kapalı)
+  useEffect(() => {
+    if (isCompleted || isPro) return;
+    const interval = setInterval(() => {
+      showFullScreenAd();
+    }, IN_LEVEL_AD_INTERVAL_MS);
+    return () => clearInterval(interval);
+  }, [isCompleted, isPro, session.sessionId]);
+
+  // Level bittiğinde tam ekran reklam göster, kapandığında VictoryModal'ı aç
+  useEffect(() => {
+    if (!isCompleted) return;
+    if (completionAdSessionRef.current === session.sessionId) return;
+
+    completionAdSessionRef.current = session.sessionId;
+    showFullScreenAd(() => {
+      setShowVictoryModal(true);
+    });
+  }, [isCompleted, session.sessionId]);
 
   // Seviye Modunda oyun tamamlandığında ilerlemeyi AsyncStorage'a kalıcı kaydet ve sonraki seviyeyi aç
   useEffect(() => {
@@ -660,6 +705,9 @@ export default function GameScreen() {
         onDragEnd={handleTrayDragEnd}
       />
 
+      {/* Level içi sayfa altında sabit duran AdMob Banner */}
+      <GameAdBanner />
+
       <DragOverlay
         piece={draggingTrayPiece}
         source={session.source}
@@ -674,7 +722,7 @@ export default function GameScreen() {
       />
 
       <VictoryModal
-        visible={isCompleted}
+        visible={isCompleted && showVictoryModal}
         mode={session.mode}
         themeTitle={themeTitle}
         levelId={session.levelId}

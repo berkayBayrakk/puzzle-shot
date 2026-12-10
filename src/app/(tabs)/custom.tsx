@@ -11,12 +11,17 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import {
+  StarBalanceButton,
+  WatchAdRewardModal,
+} from '../../components/WatchAdRewardModal';
 import { CUSTOM_PHOTO_COST } from '../../constants/levelConfig';
 import { startCustomGame } from '../../state/gameStore';
 import {
   spendPoints,
   useLevelProgress,
 } from '../../state/levelProgressStore';
+import { useSubscription } from '../../state/subscriptionStore';
 import { useTheme } from '../../state/themeStore';
 import { DIFFICULTY_OPTIONS, type GridSize } from '../../types/puzzle';
 import {
@@ -29,10 +34,12 @@ type LoadingAction = 'gallery' | 'camera' | null;
 export default function CustomPuzzleTabScreen() {
   const { colors, isDark } = useTheme();
   const progress = useLevelProgress();
+  const { isPro } = useSubscription();
   const [selectedGrid, setSelectedGrid] = useState<GridSize>(5);
   const [loadingAction, setLoadingAction] = useState<LoadingAction>(null);
+  const [showWatchAdModal, setShowWatchAdModal] = useState(false);
 
-  const canAffordPhoto = progress.points >= CUSTOM_PHOTO_COST;
+  const canAffordPhoto = isPro || progress.points >= CUSTOM_PHOTO_COST;
 
   const launchProceduralGame = (fallbackNotice?: string) => {
     startCustomGame({
@@ -44,7 +51,7 @@ export default function CustomPuzzleTabScreen() {
   };
 
   const ensureCanAffordPhoto = (): boolean => {
-    if (progress.points >= CUSTOM_PHOTO_COST) {
+    if (isPro || progress.points >= CUSTOM_PHOTO_COST) {
       return true;
     }
     Alert.alert(
@@ -62,7 +69,7 @@ export default function CustomPuzzleTabScreen() {
     try {
       const outcome = await pickImageFromGallery();
       if (outcome.status === 'success') {
-        if (!spendPoints(CUSTOM_PHOTO_COST)) {
+        if (!isPro && !spendPoints(CUSTOM_PHOTO_COST)) {
           ensureCanAffordPhoto();
           return;
         }
@@ -90,7 +97,7 @@ export default function CustomPuzzleTabScreen() {
     try {
       const outcome = await captureImageWithCamera();
       if (outcome.status === 'success') {
-        if (!spendPoints(CUSTOM_PHOTO_COST)) {
+        if (!isPro && !spendPoints(CUSTOM_PHOTO_COST)) {
           ensureCanAffordPhoto();
           return;
         }
@@ -132,21 +139,10 @@ export default function CustomPuzzleTabScreen() {
         <Text style={[styles.headerTitle, { color: colors.textPrimary }]}>
           Serbest Mod
         </Text>
-        <View
-          style={[
-            styles.starPill,
-            {
-              backgroundColor: colors.warningSoftBg,
-              borderColor: colors.warningSoftBorder,
-            },
-          ]}
-          accessibilityLabel={`${progress.points} yıldız`}
-        >
-          <Ionicons name="star" size={15} color={colors.warning} />
-          <Text style={[styles.starPillText, { color: colors.warningText }]}>
-            {progress.points}
-          </Text>
-        </View>
+        <StarBalanceButton
+          points={progress.points}
+          onPress={() => setShowWatchAdModal(true)}
+        />
       </View>
 
       <ScrollView
@@ -291,12 +287,20 @@ export default function CustomPuzzleTabScreen() {
                   },
                 ]}
               >
-                <Ionicons name="star" size={13} color="#FBBF24" />
-                <Text
-                  style={[styles.costText, { color: colors.accentText }]}
-                >
-                  {CUSTOM_PHOTO_COST}
-                </Text>
+                {isPro ? (
+                  <Text style={[styles.costText, { color: colors.accentText }]}>
+                    PRO
+                  </Text>
+                ) : (
+                  <>
+                    <Ionicons name="star" size={13} color="#FBBF24" />
+                    <Text
+                      style={[styles.costText, { color: colors.accentText }]}
+                    >
+                      {CUSTOM_PHOTO_COST}
+                    </Text>
+                  </>
+                )}
               </View>
               <Ionicons
                 name="chevron-forward"
@@ -339,17 +343,29 @@ export default function CustomPuzzleTabScreen() {
                 style={[
                   styles.costPill,
                   {
-                    backgroundColor: colors.warningSoftBg,
-                    borderColor: colors.warningSoftBorder,
+                    backgroundColor: isPro
+                      ? colors.successSoftBg
+                      : colors.warningSoftBg,
+                    borderColor: isPro
+                      ? colors.successSoftBorder
+                      : colors.warningSoftBorder,
                   },
                 ]}
               >
-                <Ionicons name="star" size={13} color={colors.warning} />
-                <Text
-                  style={[styles.costText, { color: colors.warningText }]}
-                >
-                  {CUSTOM_PHOTO_COST}
-                </Text>
+                {isPro ? (
+                  <Text style={[styles.costText, { color: colors.success }]}>
+                    PRO
+                  </Text>
+                ) : (
+                  <>
+                    <Ionicons name="star" size={13} color={colors.warning} />
+                    <Text
+                      style={[styles.costText, { color: colors.warningText }]}
+                    >
+                      {CUSTOM_PHOTO_COST}
+                    </Text>
+                  </>
+                )}
               </View>
               <Ionicons
                 name="chevron-forward"
@@ -397,6 +413,11 @@ export default function CustomPuzzleTabScreen() {
           </View>
         </View>
       </ScrollView>
+
+      <WatchAdRewardModal
+        visible={showWatchAdModal}
+        onClose={() => setShowWatchAdModal(false)}
+      />
     </SafeAreaView>
   );
 }
