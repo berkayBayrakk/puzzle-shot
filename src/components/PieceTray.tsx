@@ -8,6 +8,7 @@ import {
 } from 'react-native-gesture-handler';
 import type { SharedValue } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
+import { useTheme } from '../state/themeStore';
 import type { PuzzlePiece, PuzzleSource } from '../types/puzzle';
 import { getPaddedPieceCanvasMetrics } from '../utils/jigsawPath';
 import { JigsawPieceView } from './JigsawPieceView';
@@ -132,6 +133,7 @@ const PieceTrayComponent: React.FC<PieceTrayProps> = ({
   onDragStart,
   onDragEnd,
 }) => {
+  const { colors } = useTheme();
   const renderItem = useCallback<ListRenderItem<PuzzlePiece>>(
     ({ item }) => (
       <TrayPieceItem
@@ -174,19 +176,26 @@ const PieceTrayComponent: React.FC<PieceTrayProps> = ({
   );
 
   return (
-    <View style={styles.container}>
+    <View
+      style={[
+        styles.container,
+        {
+          backgroundColor: colors.surface,
+          borderTopColor: colors.borderStrong,
+        },
+      ]}
+    >
       <View style={styles.headerRow}>
-        <Text style={styles.headerTitle}>
-          Parça Havuzu ({pieces.length} kaldı)
-        </Text>
-        <Text style={styles.headerHint}>
-          Yatay kaydır · Yukarı sürükle
+        <Text style={[styles.headerTitle, { color: colors.textPrimary }]}>
+          Parça Havuzu ({pieces.length})
         </Text>
       </View>
 
       {pieces.length === 0 ? (
         <View style={styles.emptyBox}>
-          <Text style={styles.emptyText}>Tüm parçalar tahtada!</Text>
+          <Text style={[styles.emptyText, { color: colors.success }]}>
+            Tüm parçalar tahtada!
+          </Text>
         </View>
       ) : (
         <FlatList
@@ -227,11 +236,6 @@ const styles = StyleSheet.create({
     color: '#F1F5F9',
     fontSize: 13,
     fontWeight: '700',
-  },
-  headerHint: {
-    color: '#94A3B8',
-    fontSize: 11,
-    fontWeight: '500',
   },
   listContent: {
     paddingHorizontal: 10,

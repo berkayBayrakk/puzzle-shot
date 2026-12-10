@@ -1,22 +1,45 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useSyncExternalStore } from 'react';
-import { TOTAL_CAMPAIGN_LEVELS } from '../constants/levelImages';
-import type { LevelProgressState } from '../types/puzzle';
+import {
+  CAMPAIGN_THEMES,
+  getCampaignLevelConfig,
+  getCampaignThemeById,
+  getThemeLevelCount,
+} from '../constants/levelConfig';
+import type { LevelProgressState, ThemeProgress } from '../types/puzzle';
 
-const STORAGE_KEY = 'puzzle_shot_campaign_progress_v1';
+const STORAGE_KEY = 'puzzle_shot_campaign_progress_v3';
 
-interface PersistedProgressPayload {
-  unlockedUpTo: number;
-  completedLevels: number[];
+interface PersistedCampaignData {
+  points: number;
+  unlockedThemes: number[];
+  byTheme: Record<string, { unlockedUpTo: number; completedLevels: number[] }>;
 }
 
-const DEFAULT_PROGRESS: LevelProgressState = {
+const DEFAULT_THEME_PROGRESS: ThemeProgress = {
   unlockedUpTo: 1,
   completedLevels: [],
+};
+
+function createInitialByTheme(): Record<number, ThemeProgress> {
+  const map: Record<number, ThemeProgress> = {};
+  for (const theme of CAMPAIGN_THEMES) {
+    map[theme.id] = { unlockedUpTo: 1, completedLevels: [] };
+  }
+  return map;
+}
+
+function getDefaultUnlockedThemeIds(): number[] {
+  return CAMPAIGN_THEMES.filter((t) => t.requiredPoint <= 0).map((t) => t.id);
+}
+
+let progressState: LevelProgressState = {
+  points: 0,
+  unlockedThemes: getDefaultUnlockedThemeIds(),
+  byTheme: createInitialByTheme(),
   isHydrated: false,
 };
 
-let progressState: LevelProgressState = DEFAULT_PROGRESS;
 const listeners = new Set<() => void>();
 
 function emitChange() {
@@ -36,81 +59,186 @@ function getSnapshot(): LevelProgressState {
   return progressState;
 }
 
+export function getThemeProgress(
+  state: LevelProgressState,
+  themeId: number
+): ThemeProgress {
+  return state.byTheme[themeId] ?? DEFAULT_THEME_PROGRESS;
+}
+
+export function isThemeUnlocked(
+  state: LevelProgressState,
+  themeId: number
+): boolean {
+  const meta = getCampaignThemeById(themeId);
+  if (meta && meta.requiredPoint <= 0) {
+    return true;
+  }
+  return state.unlockedThemes.includes(themeId);
+}
+
 /**
- * Saf (pure) ilerleme güncelleme fonksiyonu:
- * - Tamamlanan seviyeyi listeye ekler (tekrarsız, sıralı),
- * - Bir sonraki seviyeyi (100 sınırını aşmadan) açar.
+ * Belirli bir tema içindeki seviye tamamlandığında o temanın ilerlemesini günceller.
+ * Bölüm ilk kez tamamlandıysa `rewardPoint` kadar yıldız puanı ekler.
  */
 export function applyLevelCompletion(
   state: LevelProgressState,
-  levelId: number
-): LevelProgressState {
-  const validLevel = Math.max(
-    1,
-    Math.min(TOTAL_CAMPAIGN_LEVELS, Math.floor(levelId))
-  );
-  const completedSet = new Set(state.completedLevels);
+  themeId: number,
+  levelId: number,
+  rewardPoint: number
+): { state: LevelProgressState; earnedPoints: number } {
+  const maxLevels = Math.max(1, getThemeLevelCount(themeId));
+  const validLevel = Math.max(1, Math.min(maxLevels, Math.floor(levelId)));
+  const prevTheme = getThemeProgress(state, themeId);
+
+  const alreadyCompleted = prevTheme.completedLevels.includes(validLevel);
+  const completedSet = new Set(prevTheme.completedLevels);
   completedSet.add(validLevel);
   const completedLevels = Array.from(completedSet).sort((a, b) => a - b);
 
-  const nextUnlocked = Math.min(
-    TOTAL_CAMPAIGN_LEVELS,
-    Math.max(state.unlockedUpTo, validLevel + 1)
+  const unlockedUpTo = Math.min(
+    maxLevels,
+    Math.max(prevTheme.unlockedUpTo, validLevel + 1)
   );
 
+  const earnedPoints = alreadyCompleted ? 0 : Math.max(0, Math.floor(rewardPoint));
+
   return {
-    ...state,
-    unlockedUpTo: nextUnlocked,
-    completedLevels,
+    earnedPoints,
+    state: {
+      ...state,
+      points: state.points + earnedPoints,
+      byTheme: {
+        ...state.byTheme,
+        [themeId]: {
+          unlockedUpTo,
+          completedLevels,
+        },
+      },
+    },
+  };
+}
+
+/**
+ * Kilitli bir temayı gerekli yıldız puanını harcayarak kalıcı olarak açar.
+ */
+export function applyUnlockTheme(
+  state: LevelProgressState,
+  themeId: number,
+  requiredPoint: number
+): { state: LevelProgressState; unlocked: boolean } {
+  if (requiredPoint <= 0 || state.unlockedThemes.includes(themeId)) {
+    return { state, unlocked: true };
+  }
+  if (state.points < requiredPoint) {
+    return { state, unlocked: false };
+  }
+  return {
+    unlocked: true,
+    state: {
+      ...state,
+      points: state.points - requiredPoint,
+      unlockedThemes: [...state.unlockedThemes, themeId],
+    },
+  };
+}
+
+/**
+ * Serbest mod fotoğraf ekleme gibi işlemler için yıldız puanı harcar.
+ */
+export function applySpendPoints(
+  state: LevelProgressState,
+  cost: number
+): { state: LevelProgressState; spent: boolean } {
+  const safeCost = Math.max(0, Math.floor(cost));
+  if (safeCost === 0) return { state, spent: true };
+  if (state.points < safeCost) {
+    return { state, spent: false };
+  }
+  return {
+    spent: true,
+    state: {
+      ...state,
+      points: state.points - safeCost,
+    },
   };
 }
 
 async function persistProgress(state: LevelProgressState): Promise<void> {
-  const payload: PersistedProgressPayload = {
-    unlockedUpTo: state.unlockedUpTo,
-    completedLevels: [...state.completedLevels],
+  const byThemeObj: PersistedCampaignData['byTheme'] = {};
+  for (const [key, val] of Object.entries(state.byTheme)) {
+    byThemeObj[key] = {
+      unlockedUpTo: val.unlockedUpTo,
+      completedLevels: [...val.completedLevels],
+    };
+  }
+  const payload: PersistedCampaignData = {
+    points: state.points,
+    unlockedThemes: [...state.unlockedThemes],
+    byTheme: byThemeObj,
   };
   try {
     await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
   } catch {
-    // Depolama geçici olarak erişilemezse oyun akışı kesintiye uğramaz.
+    // Depolama erişilemezse bellek içi ilerleme devam eder.
   }
 }
 
-/**
- * Uygulama açılışında kayıtlı seviye ilerlemesini cihaz hafızasından yükler.
- */
 export async function hydrateLevelProgress(): Promise<void> {
   try {
     const raw = await AsyncStorage.getItem(STORAGE_KEY);
     if (raw) {
-      const parsed = JSON.parse(raw) as Partial<PersistedProgressPayload>;
-      const unlockedUpTo =
-        typeof parsed.unlockedUpTo === 'number' && parsed.unlockedUpTo >= 1
-          ? Math.min(TOTAL_CAMPAIGN_LEVELS, Math.floor(parsed.unlockedUpTo))
-          : 1;
+      const parsed = JSON.parse(raw) as Partial<PersistedCampaignData>;
+      const nextByTheme = createInitialByTheme();
 
-      const completedLevels = Array.isArray(parsed.completedLevels)
-        ? Array.from(
-            new Set(
-              parsed.completedLevels.filter(
-                (n): n is number =>
-                  typeof n === 'number' && n >= 1 && n <= TOTAL_CAMPAIGN_LEVELS
+      for (const theme of CAMPAIGN_THEMES) {
+        const entry = parsed.byTheme?.[String(theme.id)];
+        if (!entry) continue;
+        const maxLevels = Math.max(1, getThemeLevelCount(theme.id));
+
+        const unlockedUpTo =
+          typeof entry.unlockedUpTo === 'number' && entry.unlockedUpTo >= 1
+            ? Math.min(maxLevels, Math.floor(entry.unlockedUpTo))
+            : 1;
+
+        const completedLevels = Array.isArray(entry.completedLevels)
+          ? Array.from(
+              new Set(
+                entry.completedLevels.filter(
+                  (n): n is number =>
+                    typeof n === 'number' && n >= 1 && n <= maxLevels
+                )
               )
-            )
-          ).sort((a, b) => a - b)
+            ).sort((a, b) => a - b)
+          : [];
+
+        nextByTheme[theme.id] = { unlockedUpTo, completedLevels };
+      }
+
+      const defaultUnlocked = getDefaultUnlockedThemeIds();
+      const savedUnlocked = Array.isArray(parsed.unlockedThemes)
+        ? parsed.unlockedThemes.filter((n): n is number => typeof n === 'number')
         : [];
+      const unlockedThemes = Array.from(
+        new Set([...defaultUnlocked, ...savedUnlocked])
+      );
+
+      const points =
+        typeof parsed.points === 'number' && parsed.points >= 0
+          ? Math.floor(parsed.points)
+          : 0;
 
       progressState = {
-        unlockedUpTo,
-        completedLevels,
+        points,
+        unlockedThemes,
+        byTheme: nextByTheme,
         isHydrated: true,
       };
       emitChange();
       return;
     }
   } catch {
-    // Bozuk veri veya depolama hatasında varsayılan (Seviye 1 açık) durumla devam et.
+    // Bozuk veri durumunda varsayılan başlangıç durumu korunur.
   }
 
   progressState = {
@@ -120,15 +248,40 @@ export async function hydrateLevelProgress(): Promise<void> {
   emitChange();
 }
 
-/**
- * Bir Campaign seviyesi tamamlandığında çağrılır:
- * bellekte anında günceller ve AsyncStorage'a kalıcı yazar.
- */
-export function recordLevelCompletion(levelId: number): LevelProgressState {
-  progressState = applyLevelCompletion(progressState, levelId);
+export function recordLevelCompletion(
+  themeId: number,
+  levelId: number
+): number {
+  const { point } = getCampaignLevelConfig(themeId, levelId);
+  const result = applyLevelCompletion(progressState, themeId, levelId, point);
+  progressState = result.state;
   emitChange();
   void persistProgress(progressState);
-  return progressState;
+  return result.earnedPoints;
+}
+
+export function unlockCampaignTheme(themeId: number): boolean {
+  const meta = getCampaignThemeById(themeId);
+  const requiredPoint = meta?.requiredPoint ?? 0;
+  const result = applyUnlockTheme(progressState, themeId, requiredPoint);
+  if (!result.unlocked) {
+    return false;
+  }
+  progressState = result.state;
+  emitChange();
+  void persistProgress(progressState);
+  return true;
+}
+
+export function spendPoints(cost: number): boolean {
+  const result = applySpendPoints(progressState, cost);
+  if (!result.spent) {
+    return false;
+  }
+  progressState = result.state;
+  emitChange();
+  void persistProgress(progressState);
+  return true;
 }
 
 export function useLevelProgress(): LevelProgressState {

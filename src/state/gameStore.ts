@@ -1,19 +1,20 @@
 import { useSyncExternalStore } from 'react';
-import { getCampaignLevelGrid } from '../constants/levelConfig';
 import {
-  getLevelPuzzleSource,
-  TOTAL_CAMPAIGN_LEVELS,
-} from '../constants/levelImages';
+  getCampaignLevelGrid,
+  getThemeLevelCount,
+} from '../constants/levelConfig';
+import { getLevelPuzzleSource } from '../constants/levelImages';
 import type { GameSession, GridSize, PuzzleSource } from '../types/puzzle';
 
-const initialLevelGrid = getCampaignLevelGrid(1);
+const initialLevelGrid = getCampaignLevelGrid(1, 1);
 
 let currentSession: GameSession = {
   mode: 'campaign',
+  themeId: 1,
   levelId: 1,
   cols: initialLevelGrid.cols,
   rows: initialLevelGrid.rows,
-  source: getLevelPuzzleSource(1),
+  source: getLevelPuzzleSource(1, 1),
   sessionId: 1,
 };
 
@@ -37,21 +38,23 @@ function getSnapshot(): GameSession {
 }
 
 /**
- * Seviye Modu (Campaign) için `levelConfig.ts` içinde tanımlı statik ızgara boyutuyla
- * oyun oturumu başlatır.
+ * Seçilen alt Campaign teması ve seviyesi için statik ızgara boyutuyla oyun başlatır.
  */
-export function startCampaignLevel(levelId: number): GameSession {
-  const clampedLevel = Math.max(
-    1,
-    Math.min(TOTAL_CAMPAIGN_LEVELS, Math.floor(levelId))
-  );
-  const grid = getCampaignLevelGrid(clampedLevel);
+export function startCampaignLevel(
+  themeId: number,
+  levelId: number
+): GameSession {
+  const maxLevels = Math.max(1, getThemeLevelCount(themeId));
+  const clampedLevel = Math.max(1, Math.min(maxLevels, Math.floor(levelId)));
+  const grid = getCampaignLevelGrid(themeId, clampedLevel);
+
   currentSession = {
     mode: 'campaign',
+    themeId,
     levelId: clampedLevel,
     cols: grid.cols,
     rows: grid.rows,
-    source: getLevelPuzzleSource(clampedLevel),
+    source: getLevelPuzzleSource(themeId, clampedLevel),
     sessionId: currentSession.sessionId + 1,
   };
   emitChange();

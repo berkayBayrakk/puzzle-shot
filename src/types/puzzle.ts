@@ -9,6 +9,10 @@ export interface GridDimensions {
   readonly rows: number;
 }
 
+export interface CampaignLevelConfig extends GridDimensions {
+  readonly point: number;
+}
+
 /**
  * Seviye Modu (Campaign) sabit ızgara yapısı:
  * Enlem 3 (3 sütun / yatay) × Boylam 6 (6 satır / dikey) = 18 parça (1:2 dikey oran).
@@ -123,6 +127,7 @@ export interface SnapResult {
 
 export interface GameSession {
   readonly mode: GameMode;
+  readonly themeId?: number;
   readonly levelId?: number;
   readonly cols: number;
   readonly rows: number;
@@ -131,8 +136,14 @@ export interface GameSession {
   readonly fallbackNotice?: string;
 }
 
-export interface LevelProgressState {
+export interface ThemeProgress {
   readonly unlockedUpTo: number;
   readonly completedLevels: readonly number[];
+}
+
+export interface LevelProgressState {
+  readonly points: number;
+  readonly unlockedThemes: readonly number[];
+  readonly byTheme: Readonly<Record<number, ThemeProgress>>;
   readonly isHydrated: boolean;
 }

@@ -1,40 +1,42 @@
 import type { ImageRequireSource } from 'react-native';
 import type { PuzzleSource } from '../types/puzzle';
 
-export const TOTAL_CAMPAIGN_LEVELS = 100 as const;
-
 /**
- * React Native / Metro Bundler dinamik require() desteklemediği için
- * /images klasöründeki seviye görselleri burada statik olarak eşlenir.
+ * Tema ve seviye bazlı statik görsel eşlemesi:
+ * { [themeId]: { [levelId]: require('../../images/theme-1-level-1.png') } }
  *
- * /images içine level-1.png .. level-100.png (veya .jpg/.webp) ekledikten sonra
- * `npm run sync:levels` komutunu çalıştırarak bu eşlemeyi otomatik güncelleyebilir
- * veya doğrudan `1: require('../../images/level-1.png'),` satırını ekleyebilirsiniz.
- *
- * Eşlemede henüz bulunmayan seviyeler otomatik olarak seviyeye özgü
- * prosedürel renkli Jigsaw görseline düşer (build asla kırılmaz).
+ * /images içine theme-1-level-1.png .. theme-3-level-10.png (veya .jpg/.webp)
+ * ekledikten sonra `npm run sync:levels` çalıştırarak otomatik güncelleyebilirsiniz.
  */
-export const LEVEL_IMAGE_MAP: Partial<Record<number, ImageRequireSource>> = {
-  // Örnek: /images/level-1.png eklendiğinde yorumu kaldırın veya `npm run sync:levels` çalıştırın:
-  // 1: require('../../images/level-1.png'),
-  // 2: require('../../images/level-2.png'),
+export const LEVEL_IMAGE_MAP: Record<
+  number,
+  Partial<Record<number, ImageRequireSource>>
+> = {
+  1: {
+    // 1: require('../../images/theme-1-level-1.png'),
+  },
+  2: {
+    // 1: require('../../images/theme-2-level-1.png'),
+  },
+  3: {
+    // 1: require('../../images/theme-3-level-1.png'),
+  },
 };
 
-/**
- * Verilen seviye numarası için görsel kaynağını döndürür.
- * Statik asset mevcutsa onu, henüz yüklenmemişse seviyeye özgü prosedürel deseni verir.
- */
-export function getLevelPuzzleSource(levelId: number): PuzzleSource {
-  const asset = LEVEL_IMAGE_MAP[levelId];
+export function getLevelPuzzleSource(
+  themeId: number,
+  levelId: number
+): PuzzleSource {
+  const asset = LEVEL_IMAGE_MAP[themeId]?.[levelId];
   if (asset !== undefined) {
     return { kind: 'asset', asset };
   }
-  return { kind: 'procedural', seed: levelId };
+  return { kind: 'procedural', seed: themeId * 100 + levelId };
 }
 
-/**
- * Belirtilen seviye için özel görsel yüklenip yüklenmediğini döndürür.
- */
-export function hasCustomLevelImage(levelId: number): boolean {
-  return LEVEL_IMAGE_MAP[levelId] !== undefined;
+export function hasCustomLevelImage(
+  themeId: number,
+  levelId: number
+): boolean {
+  return LEVEL_IMAGE_MAP[themeId]?.[levelId] !== undefined;
 }

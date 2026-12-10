@@ -1,6 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { useTheme } from '../state/themeStore';
 
 interface GameHudProps {
   titleBadge?: string;
@@ -25,6 +26,7 @@ const GameHudComponent: React.FC<GameHudProps> = ({
   onTogglePreview,
   onResetZoom,
 }) => {
+  const { colors } = useTheme();
   const progressRatio = totalCount > 0 ? placedCount / totalCount : 0;
   const progressPercent = Math.round(progressRatio * 100);
   const isZoomed = zoomLevel > 1.05;
@@ -37,22 +39,36 @@ const GameHudComponent: React.FC<GameHudProps> = ({
           onPress={onBack}
           style={({ pressed }) => [
             styles.iconButton,
+            {
+              backgroundColor: colors.surface,
+              borderColor: colors.borderStrong,
+            },
             pressed && styles.buttonPressed,
           ]}
           accessibilityRole="button"
           accessibilityLabel="Geri dön"
         >
-          <Ionicons name="chevron-back" size={22} color="#F8FAFC" />
+          <Ionicons name="chevron-back" size={22} color={colors.textPrimary} />
         </Pressable>
 
         <View style={styles.centerStats}>
           <View style={styles.titleLine}>
             {titleBadge ? (
-              <View style={styles.modePill}>
-                <Text style={styles.modePillText}>{titleBadge}</Text>
+              <View
+                style={[
+                  styles.modePill,
+                  {
+                    backgroundColor: colors.accentSoftBg,
+                    borderColor: colors.accentSoftBorder,
+                  },
+                ]}
+              >
+                <Text style={[styles.modePillText, { color: colors.accent }]}>
+                  {titleBadge}
+                </Text>
               </View>
             ) : null}
-            <Text style={styles.progressText}>
+            <Text style={[styles.progressText, { color: colors.textPrimary }]}>
               {placedCount} / {totalCount} Parça
             </Text>
           </View>
@@ -64,12 +80,16 @@ const GameHudComponent: React.FC<GameHudProps> = ({
               onPress={onResetZoom}
               style={({ pressed }) => [
                 styles.zoomChip,
+                {
+                  backgroundColor: colors.surface,
+                  borderColor: colors.borderStrong,
+                },
                 pressed && styles.buttonPressed,
               ]}
               accessibilityRole="button"
               accessibilityLabel="Yakınlaştırmayı sıfırla"
             >
-              <Text style={styles.zoomChipText}>
+              <Text style={[styles.zoomChipText, { color: colors.accent }]}>
                 {zoomLevel.toFixed(1)}x ↺
               </Text>
             </Pressable>
@@ -80,6 +100,10 @@ const GameHudComponent: React.FC<GameHudProps> = ({
             disabled={!canUseHint}
             style={({ pressed }) => [
               styles.hintButton,
+              {
+                backgroundColor: colors.warningSoftBg,
+                borderColor: colors.warningSoftBorder,
+              },
               !canUseHint && styles.buttonDisabled,
               pressed && canUseHint && styles.buttonPressed,
             ]}
@@ -87,15 +111,20 @@ const GameHudComponent: React.FC<GameHudProps> = ({
             accessibilityLabel="İpucu: rastgele bir parçayı yerleştir"
             accessibilityState={{ disabled: !canUseHint }}
           >
-            <Ionicons name="bulb" size={15} color="#FBBF24" />
-            <Text style={styles.hintLabel}>İpucu</Text>
+            <Ionicons name="bulb" size={15} color={colors.warning} />
+            <Text style={[styles.hintLabel, { color: colors.warningText }]}>
+              İpucu
+            </Text>
           </Pressable>
 
           <Pressable
             onPress={onTogglePreview}
             style={({ pressed }) => [
               styles.previewButton,
-              showPreview && styles.previewButtonActive,
+              {
+                backgroundColor: showPreview ? colors.accent : colors.surface,
+                borderColor: showPreview ? colors.accent : colors.borderStrong,
+              },
               pressed && styles.buttonPressed,
             ]}
             accessibilityRole="button"
@@ -104,12 +133,14 @@ const GameHudComponent: React.FC<GameHudProps> = ({
             <Ionicons
               name={showPreview ? 'eye-off' : 'eye'}
               size={16}
-              color={showPreview ? '#0F172A' : '#F8FAFC'}
+              color={showPreview ? colors.accentText : colors.textPrimary}
             />
             <Text
               style={[
                 styles.previewLabel,
-                showPreview && styles.previewLabelActive,
+                {
+                  color: showPreview ? colors.accentText : colors.textPrimary,
+                },
               ]}
             >
               Önizleme
@@ -118,11 +149,19 @@ const GameHudComponent: React.FC<GameHudProps> = ({
         </View>
       </View>
 
-      <View style={styles.progressTrack}>
+      <View
+        style={[
+          styles.progressTrack,
+          { backgroundColor: colors.surfaceMuted },
+        ]}
+      >
         <View
           style={[
             styles.progressFill,
-            { width: `${progressPercent}%` },
+            {
+              width: `${progressPercent}%`,
+              backgroundColor: colors.accent,
+            },
           ]}
         />
       </View>
@@ -134,7 +173,7 @@ export const GameHud = React.memo(GameHudComponent);
 
 const styles = StyleSheet.create({
   container: {
-    paddingHorizontal: 16,
+    paddingHorizontal: 14,
     paddingTop: 8,
     paddingBottom: 10,
     gap: 10,
@@ -149,16 +188,13 @@ const styles = StyleSheet.create({
     width: 38,
     height: 38,
     borderRadius: 12,
-    backgroundColor: '#1E293B',
     borderWidth: 1,
-    borderColor: '#334155',
     alignItems: 'center',
     justifyContent: 'center',
   },
   centerStats: {
     flex: 1,
     alignItems: 'center',
-    gap: 3,
   },
   titleLine: {
     flexDirection: 'row',
@@ -166,20 +202,16 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   modePill: {
-    backgroundColor: 'rgba(56, 189, 248, 0.16)',
     borderWidth: 1,
-    borderColor: 'rgba(56, 189, 248, 0.4)',
     paddingHorizontal: 7,
     paddingVertical: 1.5,
     borderRadius: 999,
   },
   modePillText: {
-    color: '#38BDF8',
     fontSize: 11,
     fontWeight: '800',
   },
   progressText: {
-    color: '#F8FAFC',
     fontSize: 14,
     fontWeight: '800',
   },
@@ -192,10 +224,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
     paddingVertical: 7,
     borderRadius: 10,
-    backgroundColor: '#334155',
+    borderWidth: 1,
   },
   zoomChipText: {
-    color: '#38BDF8',
     fontSize: 12,
     fontWeight: '700',
   },
@@ -206,12 +237,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 9,
     paddingVertical: 8,
     borderRadius: 12,
-    backgroundColor: 'rgba(251, 191, 36, 0.12)',
     borderWidth: 1,
-    borderColor: 'rgba(251, 191, 36, 0.42)',
   },
   hintLabel: {
-    color: '#FDE68A',
     fontSize: 12,
     fontWeight: '700',
   },
@@ -225,21 +253,11 @@ const styles = StyleSheet.create({
     paddingHorizontal: 9,
     paddingVertical: 8,
     borderRadius: 12,
-    backgroundColor: '#1E293B',
     borderWidth: 1,
-    borderColor: '#334155',
-  },
-  previewButtonActive: {
-    backgroundColor: '#38BDF8',
-    borderColor: '#38BDF8',
   },
   previewLabel: {
-    color: '#F8FAFC',
     fontSize: 12,
     fontWeight: '700',
-  },
-  previewLabelActive: {
-    color: '#0F172A',
   },
   buttonPressed: {
     opacity: 0.78,
@@ -248,12 +266,10 @@ const styles = StyleSheet.create({
   progressTrack: {
     height: 5,
     borderRadius: 999,
-    backgroundColor: '#1E293B',
     overflow: 'hidden',
   },
   progressFill: {
     height: '100%',
     borderRadius: 999,
-    backgroundColor: '#38BDF8',
   },
 });

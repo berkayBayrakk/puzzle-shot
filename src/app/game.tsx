@@ -26,7 +26,10 @@ import { GameHud } from '../components/GameHud';
 import { PieceTray } from '../components/PieceTray';
 import { PuzzleBoard } from '../components/PuzzleBoard';
 import { VictoryModal } from '../components/VictoryModal';
-import { TOTAL_CAMPAIGN_LEVELS } from '../constants/levelImages';
+import {
+  getCampaignThemeById,
+  getThemeLevelCount,
+} from '../constants/levelConfig';
 import {
   clearFallbackNotice,
   restartCurrentSession,
@@ -34,6 +37,7 @@ import {
   useGameSession,
 } from '../state/gameStore';
 import { recordLevelCompletion } from '../state/levelProgressStore';
+import { useTheme } from '../state/themeStore';
 import type { BoardCluster, BoardMetrics, PuzzlePiece } from '../types/puzzle';
 import {
   computePuzzleProgressCount,
@@ -49,6 +53,7 @@ import {
 
 export default function GameScreen() {
   const session = useGameSession();
+  const { colors } = useTheme();
   const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
 
@@ -68,7 +73,7 @@ export default function GameScreen() {
     useMemo(() => {
       const wsWidth = Math.floor(Math.max(260, width - 12));
       const availableHeight = Math.floor(
-        Math.max(240, height - insets.top - insets.bottom - 244)
+        Math.max(240, height - insets.top - insets.bottom - 224)
       );
       const board = computeResponsiveBoardSize(
         session.cols,
@@ -104,6 +109,7 @@ export default function GameScreen() {
   const [showPreview, setShowPreview] = useState(false);
   const [zoomLevel, setZoomLevel] = useState(1);
   const [attempts, setAttempts] = useState(0);
+  const [earnedPoints, setEarnedPoints] = useState(0);
 
   const boardMetricsRef = useRef<BoardMetrics | null>(null);
   const recordedCompletionSessionRef = useRef<number | null>(null);
@@ -146,6 +152,7 @@ export default function GameScreen() {
     setShowPreview(false);
     setZoomLevel(1);
     setAttempts(0);
+    setEarnedPoints(0);
     zOrderCounterRef.current = 1;
 
     boardScale.value = 1;
@@ -165,12 +172,25 @@ export default function GameScreen() {
   // Seviye Modunda oyun tamamlandığında ilerlemeyi AsyncStorage'a kalıcı kaydet ve sonraki seviyeyi aç
   useEffect(() => {
     if (!isCompleted) return;
-    if (session.mode !== 'campaign' || session.levelId === undefined) return;
+    if (
+      session.mode !== 'campaign' ||
+      session.themeId === undefined ||
+      session.levelId === undefined
+    ) {
+      return;
+    }
     if (recordedCompletionSessionRef.current === session.sessionId) return;
 
     recordedCompletionSessionRef.current = session.sessionId;
-    recordLevelCompletion(session.levelId);
-  }, [isCompleted, session.mode, session.levelId, session.sessionId]);
+    const earned = recordLevelCompletion(session.themeId, session.levelId);
+    setEarnedPoints(earned);
+  }, [
+    isCompleted,
+    session.mode,
+    session.themeId,
+    session.levelId,
+    session.sessionId,
+  ]);
 
   // Son birleşen/oturan parçaların vurgu çerçevesini kısa süre sonra temizle
   useEffect(() => {
@@ -504,20 +524,25 @@ export default function GameScreen() {
     ]
   );
 
+  const themeLevelCount =
+    session.themeId !== undefined ? getThemeLevelCount(session.themeId) : 0;
+
   const hasNextLevel =
     session.mode === 'campaign' &&
+    session.themeId !== undefined &&
     session.levelId !== undefined &&
-    session.levelId < TOTAL_CAMPAIGN_LEVELS;
+    session.levelId < themeLevelCount;
 
   const handleNextLevel = useCallback(() => {
     if (
+      session.themeId === undefined ||
       session.levelId === undefined ||
-      session.levelId >= TOTAL_CAMPAIGN_LEVELS
+      session.levelId >= themeLevelCount
     ) {
       return;
     }
-    startCampaignLevel(session.levelId + 1);
-  }, [session.levelId]);
+    startCampaignLevel(session.themeId, session.levelId + 1);
+  }, [session.themeId, session.levelId, themeLevelCount]);
 
   const handlePlayAgain = useCallback(() => {
     restartCurrentSession();
@@ -535,13 +560,23 @@ export default function GameScreen() {
     }
   }, []);
 
+  const themeTitle =
+    session.themeId !== undefined
+      ? getCampaignThemeById(session.themeId)?.title
+      : undefined;
+
   const hudTitleBadge =
-    session.mode === 'campaign' && session.levelId !== undefined
-      ? `Sv. ${session.levelId}`
+    session.mode === 'campaign' &&
+    session.themeId !== undefined &&
+    session.levelId !== undefined
+      ? `T${session.themeId} · Sv. ${session.levelId}`
       : `${session.cols}×${session.rows}`;
 
   return (
-    <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
+    <SafeAreaView
+      style={[styles.safeArea, { backgroundColor: colors.background }]}
+      edges={['top', 'bottom']}
+    >
       <GameHud
         titleBadge={hudTitleBadge}
         placedCount={progressCount}
@@ -555,9 +590,24 @@ export default function GameScreen() {
       />
 
       {session.fallbackNotice ? (
-        <View style={styles.noticeBanner}>
-          <Ionicons name="information-circle" size={16} color="#FBBF24" />
-          <Text style={styles.noticeText} numberOfLines={2}>
+        <View
+          style={[
+            styles.noticeBanner,
+            {
+              backgroundColor: colors.warningSoftBg,
+              borderColor: colors.warningSoftBorder,
+            },
+          ]}
+        >
+          <Ionicons
+            name="information-circle"
+            size={16}
+            color={colors.warning}
+          />
+          <Text
+            style={[styles.noticeText, { color: colors.warningText }]}
+            numberOfLines={2}
+          >
             {session.fallbackNotice}
           </Text>
           <Pressable
@@ -566,7 +616,7 @@ export default function GameScreen() {
             accessibilityRole="button"
             accessibilityLabel="Bildirimi kapat"
           >
-            <Ionicons name="close" size={16} color="#94A3B8" />
+            <Ionicons name="close" size={16} color={colors.textSecondary} />
           </Pressable>
         </View>
       ) : null}
@@ -594,11 +644,6 @@ export default function GameScreen() {
           onClusterDragStart={handleClusterDragStart}
           onClusterDragEnd={handleClusterDragEnd}
         />
-
-        <Text style={styles.gestureTip}>
-          Parçaları tahtaya bırakıp birbirine kenetleyebilir, grupları tek
-          parça gibi taşıyabilirsin
-        </Text>
       </View>
 
       <PieceTray
@@ -631,11 +676,13 @@ export default function GameScreen() {
       <VictoryModal
         visible={isCompleted}
         mode={session.mode}
+        themeTitle={themeTitle}
         levelId={session.levelId}
         cols={session.cols}
         rows={session.rows}
         source={session.source}
         attempts={attempts}
+        earnedPoints={earnedPoints}
         hasNextLevel={hasNextLevel}
         onNextLevel={handleNextLevel}
         onPlayAgain={handlePlayAgain}
@@ -648,7 +695,6 @@ export default function GameScreen() {
 const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
-    backgroundColor: '#0F172A',
   },
   noticeBanner: {
     flexDirection: 'row',
@@ -659,13 +705,10 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 8,
     borderRadius: 12,
-    backgroundColor: 'rgba(251, 191, 36, 0.12)',
     borderWidth: 1,
-    borderColor: 'rgba(251, 191, 36, 0.35)',
   },
   noticeText: {
     flex: 1,
-    color: '#FDE68A',
     fontSize: 12,
     fontWeight: '600',
   },
@@ -674,12 +717,5 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 6,
-    gap: 6,
-  },
-  gestureTip: {
-    color: '#64748B',
-    fontSize: 11,
-    fontWeight: '600',
-    textAlign: 'center',
   },
 });

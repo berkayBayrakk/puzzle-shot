@@ -30,6 +30,7 @@ import Animated, {
   type SharedValue,
 } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
+import { useTheme } from '../state/themeStore';
 import type {
   BoardCluster,
   BoardMetrics,
@@ -102,6 +103,7 @@ const PuzzleBoardComponent: React.FC<PuzzleBoardProps> = ({
   onClusterDragEnd,
 }) => {
   const frameRef = useRef<React.ComponentRef<typeof View>>(null);
+  const { colors } = useTheme();
   const tileSize = boardWidth / cols;
   const frameOriginX = (workspaceWidth - boardWidth) / 2;
   const frameOriginY = (workspaceHeight - boardHeight) / 2;
@@ -389,7 +391,12 @@ const PuzzleBoardComponent: React.FC<PuzzleBoardProps> = ({
       onLayout={measureBoard}
       style={[
         styles.boardViewport,
-        { width: workspaceWidth, height: workspaceHeight },
+        {
+          width: workspaceWidth,
+          height: workspaceHeight,
+          backgroundColor: colors.workspaceBg,
+          borderColor: colors.borderStrong,
+        },
       ]}
     >
       <GestureDetector gesture={composedGesture}>
@@ -397,7 +404,11 @@ const PuzzleBoardComponent: React.FC<PuzzleBoardProps> = ({
           <Animated.View
             style={[
               styles.boardSurface,
-              { width: workspaceWidth, height: workspaceHeight },
+              {
+                width: workspaceWidth,
+                height: workspaceHeight,
+                backgroundColor: colors.workspaceBg,
+              },
               animatedBoardStyle,
             ]}
           >
@@ -408,7 +419,7 @@ const PuzzleBoardComponent: React.FC<PuzzleBoardProps> = ({
                 y={0}
                 width={workspaceWidth}
                 height={workspaceHeight}
-                color="#0B1220"
+                color={colors.workspaceBg}
               />
 
               <Group
@@ -423,7 +434,7 @@ const PuzzleBoardComponent: React.FC<PuzzleBoardProps> = ({
                   y={0}
                   width={boardWidth}
                   height={boardHeight}
-                  color="#0F172A"
+                  color={colors.boardBg}
                 />
                 <Rect
                   x={0}
@@ -432,7 +443,7 @@ const PuzzleBoardComponent: React.FC<PuzzleBoardProps> = ({
                   height={boardHeight}
                   style="stroke"
                   strokeWidth={1.5}
-                  color="rgba(148, 163, 184, 0.35)"
+                  color={colors.boardFrameStroke}
                 />
 
                 {/* Hedef yapboz yuvalarının birbirine geçmeli kılavuz çizgisi */}
@@ -440,7 +451,7 @@ const PuzzleBoardComponent: React.FC<PuzzleBoardProps> = ({
                   path={boardGuidePath}
                   style="stroke"
                   strokeWidth={Math.max(0.75, tileSize * 0.018)}
-                  color="rgba(148, 163, 184, 0.24)"
+                  color={colors.boardGuideStroke}
                   strokeJoin="round"
                   strokeCap="round"
                 />

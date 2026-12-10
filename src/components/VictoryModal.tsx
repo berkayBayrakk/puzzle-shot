@@ -2,17 +2,20 @@ import { Ionicons } from '@expo/vector-icons';
 import { Canvas } from '@shopify/react-native-skia';
 import React from 'react';
 import { Image, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useTheme } from '../state/themeStore';
 import type { GameMode, PuzzleSource } from '../types/puzzle';
 import { SkiaProceduralArtwork } from './SkiaJigsawArtwork';
 
 interface VictoryModalProps {
   visible: boolean;
   mode: GameMode;
+  themeTitle?: string;
   levelId?: number;
   cols: number;
   rows: number;
   source: PuzzleSource;
   attempts: number;
+  earnedPoints?: number;
   hasNextLevel: boolean;
   onNextLevel?: () => void;
   onPlayAgain: () => void;
@@ -22,17 +25,19 @@ interface VictoryModalProps {
 export const VictoryModal: React.FC<VictoryModalProps> = ({
   visible,
   mode,
+  themeTitle,
   levelId,
   cols,
   rows,
   source,
   attempts,
+  earnedPoints = 0,
   hasNextLevel,
   onNextLevel,
   onPlayAgain,
   onBackHome,
 }) => {
-  const pieceCount = cols * rows;
+  const { colors } = useTheme();
   const maxPreviewSide = 136;
   const aspect = cols / Math.max(1, rows);
   const previewWidth =
@@ -43,13 +48,9 @@ export const VictoryModal: React.FC<VictoryModalProps> = ({
   const isCampaign = mode === 'campaign' && levelId !== undefined;
   const titleText = isCampaign
     ? hasNextLevel
-      ? `Seviye ${levelId} Tamamlandı!`
-      : 'Tüm 100 Seviye Tamamlandı!'
+      ? `${themeTitle ? `${themeTitle} · ` : ''}Seviye ${levelId} Tamamlandı!`
+      : `${themeTitle ?? 'Tema'} Tamamlandı!`
     : 'Tebrikler!';
-
-  const subtitleText = isCampaign
-    ? `${cols}×${rows} (${pieceCount} parça) bölümü başarıyla çözdün.`
-    : `${cols}×${rows} (${pieceCount} parça) yapbozu başarıyla tamamladın.`;
 
   return (
     <Modal
@@ -58,19 +59,59 @@ export const VictoryModal: React.FC<VictoryModalProps> = ({
       animationType="fade"
       statusBarTranslucent
     >
-      <View style={styles.backdrop}>
-        <View style={styles.card}>
-          <View style={styles.trophyCircle}>
-            <Ionicons name="trophy" size={32} color="#FBBF24" />
+      <View style={[styles.backdrop, { backgroundColor: colors.backdrop }]}>
+        <View
+          style={[
+            styles.card,
+            {
+              backgroundColor: colors.surface,
+              borderColor: colors.borderStrong,
+            },
+          ]}
+        >
+          <View
+            style={[
+              styles.trophyCircle,
+              {
+                backgroundColor: colors.warningSoftBg,
+                borderColor: colors.warningSoftBorder,
+              },
+            ]}
+          >
+            <Ionicons name="trophy" size={32} color={colors.warning} />
           </View>
 
-          <Text style={styles.title}>{titleText}</Text>
-          <Text style={styles.subtitle}>{subtitleText}</Text>
+          <Text style={[styles.title, { color: colors.textPrimary }]}>
+            {titleText}
+          </Text>
+
+          {earnedPoints > 0 && (
+            <View
+              style={[
+                styles.earnedStarPill,
+                {
+                  backgroundColor: colors.warningSoftBg,
+                  borderColor: colors.warningSoftBorder,
+                },
+              ]}
+            >
+              <Ionicons name="star" size={16} color={colors.warning} />
+              <Text
+                style={[styles.earnedStarText, { color: colors.warningText }]}
+              >
+                +{earnedPoints}
+              </Text>
+            </View>
+          )}
 
           <View
             style={[
               styles.previewFrame,
-              { width: previewWidth, height: previewHeight },
+              {
+                width: previewWidth,
+                height: previewHeight,
+                borderColor: colors.accent,
+              },
             ]}
           >
             {source.kind === 'image' ? (
@@ -98,17 +139,33 @@ export const VictoryModal: React.FC<VictoryModalProps> = ({
             )}
           </View>
 
-          <View style={styles.statsRow}>
+          <View
+            style={[
+              styles.statsRow,
+              { backgroundColor: colors.surfaceMuted },
+            ]}
+          >
             <View style={styles.statBox}>
-              <Text style={styles.statLabel}>Izgara</Text>
-              <Text style={styles.statValue}>
+              <Text style={[styles.statLabel, { color: colors.textSecondary }]}>
+                Izgara
+              </Text>
+              <Text style={[styles.statValue, { color: colors.textPrimary }]}>
                 {cols}×{rows}
               </Text>
             </View>
-            <View style={styles.statDivider} />
+            <View
+              style={[
+                styles.statDivider,
+                { backgroundColor: colors.borderStrong },
+              ]}
+            />
             <View style={styles.statBox}>
-              <Text style={styles.statLabel}>Hamle</Text>
-              <Text style={styles.statValue}>{attempts}</Text>
+              <Text style={[styles.statLabel, { color: colors.textSecondary }]}>
+                Hamle
+              </Text>
+              <Text style={[styles.statValue, { color: colors.textPrimary }]}>
+                {attempts}
+              </Text>
             </View>
           </View>
 
@@ -118,22 +175,42 @@ export const VictoryModal: React.FC<VictoryModalProps> = ({
                 onPress={onNextLevel}
                 style={({ pressed }) => [
                   styles.primaryButton,
+                  { backgroundColor: colors.accent },
                   pressed && styles.pressed,
                 ]}
               >
-                <Text style={styles.primaryButtonText}>Sonraki Seviye</Text>
-                <Ionicons name="arrow-forward" size={18} color="#0F172A" />
+                <Text
+                  style={[
+                    styles.primaryButtonText,
+                    { color: colors.accentText },
+                  ]}
+                >
+                  Sonraki Seviye
+                </Text>
+                <Ionicons
+                  name="arrow-forward"
+                  size={18}
+                  color={colors.accentText}
+                />
               </Pressable>
             ) : (
               <Pressable
                 onPress={onPlayAgain}
                 style={({ pressed }) => [
                   styles.primaryButton,
+                  { backgroundColor: colors.accent },
                   pressed && styles.pressed,
                 ]}
               >
-                <Ionicons name="refresh" size={18} color="#0F172A" />
-                <Text style={styles.primaryButtonText}>Tekrar Oyna</Text>
+                <Ionicons name="refresh" size={18} color={colors.accentText} />
+                <Text
+                  style={[
+                    styles.primaryButtonText,
+                    { color: colors.accentText },
+                  ]}
+                >
+                  Tekrar Oyna
+                </Text>
               </Pressable>
             )}
 
@@ -141,10 +218,21 @@ export const VictoryModal: React.FC<VictoryModalProps> = ({
               onPress={onBackHome}
               style={({ pressed }) => [
                 styles.secondaryButton,
+                {
+                  backgroundColor: colors.surfaceMuted,
+                  borderColor: colors.borderStrong,
+                },
                 pressed && styles.pressed,
               ]}
             >
-              <Text style={styles.secondaryButtonText}>Ana Sayfa</Text>
+              <Text
+                style={[
+                  styles.secondaryButtonText,
+                  { color: colors.textPrimary },
+                ]}
+              >
+                Ana Sayfa
+              </Text>
             </Pressable>
 
             {isCampaign && hasNextLevel && (
@@ -155,7 +243,14 @@ export const VictoryModal: React.FC<VictoryModalProps> = ({
                   pressed && styles.pressed,
                 ]}
               >
-                <Text style={styles.ghostButtonText}>Bu Seviyeyi Tekrar Oyna</Text>
+                <Text
+                  style={[
+                    styles.ghostButtonText,
+                    { color: colors.textSecondary },
+                  ]}
+                >
+                  Bu Seviyeyi Tekrar Oyna
+                </Text>
               </Pressable>
             )}
           </View>
@@ -199,13 +294,22 @@ const styles = StyleSheet.create({
     fontSize: 22,
     fontWeight: '900',
     textAlign: 'center',
+    marginBottom: 12,
   },
-  subtitle: {
-    color: '#94A3B8',
-    fontSize: 13,
-    textAlign: 'center',
-    marginTop: 5,
-    marginBottom: 16,
+  earnedStarPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 14,
+    paddingVertical: 6,
+    borderRadius: 999,
+    borderWidth: 1,
+    marginBottom: 14,
+  },
+  earnedStarText: {
+    fontSize: 15,
+    fontWeight: '900',
+    fontVariant: ['tabular-nums'],
   },
   previewFrame: {
     borderRadius: 14,
